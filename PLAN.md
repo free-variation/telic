@@ -4,6 +4,121 @@ A TODO list of pending work, highest priority first.
 
 ---
 
+## Probability distributions
+
+Only the normal has a CDF (`pnorm`), a quantile (`qnorm`) and a draw
+(`random-normal`).
+
+- **Special functions** — the regularized incomplete gamma and incomplete beta
+  functions in `src/c/statistics.c`, float or matrix element-wise, LAPACK-free
+  so they build for wasm.
+- **CDF, quantile and draw** for Student's t, chi-square, F, gamma, beta,
+  binomial, Poisson and exponential, each draw on the shared RNG stream so
+  `seed` fixes it.
+- **Inference that reads them** — `wald-summaries` reports t statistics and
+  t-based intervals for the gaussian family, on n − p degrees of freedom; a
+  deviance (likelihood-ratio) test between two nested model frames; t-test,
+  chi-square test of a two-way table, Wilcoxon rank-sum over `ranks`; a
+  p-value for `ks-distance`.
+- Goldens cross-checked against R's `pt`/`qt`/`pchisq`/`pf`/`pgamma`/`pbeta`/
+  `pbinom`/`ppois`, the reference noted in-test.
+
+To settle: the word names — the existing pair is `pnorm`/`qnorm`, which the
+no-contractions rule would not have produced.
+
+---
+
+## Encodings and digests
+
+`http-request` takes a URL and header strings, and nothing in the language
+builds a query string with reserved characters, a Basic-auth header or a
+signed request.
+
+- **base64** encode and decode, standard and URL-safe alphabets, over byte-safe
+  strings.
+- **URL encoding** — percent-encode and decode one component; a word that
+  renders a frame as a query string.
+- **Hex** — a byte string to and from its hex text.
+- **Digests** — SHA-256 and HMAC-SHA-256 in C, answering the raw bytes;
+  `ollama-file-digest` then stops running `shasum`.
+
+To settle: whether gzip belongs here — it means vendoring zlib or miniz.
+
+---
+
+## Library load-once
+
+`load-library` runs its file on every call, so `"irt" load-library` after
+`"statistics" load-library` runs `lib/statistics.telic` twice: its FFI
+bindings are made again and its words are defined again.
+
+- `load-library` records each library it has loaded and returns at once for
+  one already loaded.
+- `reload` clears the record with the rest of user state, so its re-run loads
+  each library once.
+
+To settle: whether plain `load` of the same path gains the same rule, or stays
+"run this file now".
+
+---
+
+## Algebras
+
+A subsystem for defining algebras in the abstract sense: a program declares a
+kind of entity and the operations on it, and the language's operation words
+then apply to those entities. The built-in exacts, complexes, quantities,
+sets and matrices are each one fixed algebra under `+ - * /`; this makes the
+set open. Not designed.
+
+To settle:
+
+- **Entities** — how a kind is declared and what a value of it is: a new
+  tagged value, or a frame or array carrying its kind.
+- **Operations** — how `+`, `*`, `negate`, `=` and the rest reach a
+  user-defined operation. The tag chain in `binary_op`/`unary_op` is fixed
+  and the float fast path gains no instructions, so the user branch sits
+  after every built-in tag.
+- **Structures** — whether monoid, group, ring, field, module and the like
+  are named, so that a declaration states which one a kind forms and derived
+  operations follow from it (`^` by repeated squaring from a monoid, `-` from
+  `+` and `negate`).
+- **Laws** — whether a declaration carries its axioms, and whether they are
+  checked by running them over sampled elements.
+- **Mixing kinds** — what an operation between two kinds, or a kind and a
+  float, means: an error, a declared promotion (as float to complex), or a
+  declared action (as scalar on matrix).
+- **Containers** — whether matrices, sets and `sort` accept entities, which
+  needs an order and an equality from the declaration.
+- **Printing and reading** — how an entity prints, and whether it has a
+  literal form.
+
+---
+
+## Mathematics, statistics and plotting — gaps
+
+One list. Words that need LAPACK stay in `lib/statistics.telic`, native-only;
+no LAPACK-free copy is added to the embedded library.
+
+- **GLM offset** — an offset term in `fit-glm-weighted` and through
+  `glm-regression`, for Poisson and negative-binomial rates with exposure.
+- **Linear algebra** — `solve`, determinant, Cholesky, QR and the
+  non-symmetric eigendecomposition, over LAPACKE.
+- **Matrix stores** — words that store a row, a column or a block; only `!e`
+  and `!i,j` write into a matrix.
+- **Random matrices** — uniform and normal draws as an r×c matrix in one call.
+- **Numerical methods** — a root finder, the integral of a quotation over an
+  interval, an ODE solver, interpolation of a tabulated function.
+- **Regression output** — log-likelihood, AIC and BIC in
+  `regression-statistics`; a residuals word; robust and cluster-robust
+  covariance beside `glm-covariance`; lasso beside the ridge fits.
+- **Model families** — mixed-effects, survival and time-series models.
+- **Descriptive** — correlation and covariance matrices over a matrix's
+  columns; weighted mean and weighted quantile; rolling-window and lag words;
+  cross-tabulation; wide/long reshape of a dataset.
+- **Plotting** — log scales, a title word, a date axis.
+
+---
+
 ## Audio synthesizer — remaining work
 
 The voice engine is `src/c/synth.c`, the effects chain
