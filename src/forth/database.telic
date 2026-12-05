@@ -42,6 +42,7 @@
 	) 2 nmap
 	frame ;
 
+\ the CREATE TABLE statement for named columns of :real or :text type
 : create-table-statement ( names types table -- statement )
 	>r
 	( name type | name sql-identifier type :real = if " REAL" else " TEXT" then + ) 2 nmap
@@ -49,6 +50,7 @@
 
 	r> sql-identifier "CREATE TABLE {0} ({1})" format ; internal
 
+\ the INSERT statement with one ? placeholder per column
 : insert-statement ( n-columns table -- statement )
 	sql-identifier swap
 	"?" swap array-of ", " join
@@ -68,6 +70,7 @@
 \ the context trails the mapped values, so ncurry can bind it
 : column-info ( name type dataset db table -- info )
 	| name type dataset db table |
+
 	type :real = if
 		{ :name name string>symbol
 		  :type type
@@ -84,6 +87,7 @@
 \ the dataset, connection and table name are parked below the combinators' sources
 : tsv>db ( tsv-path db table -- info )
 	| tsv-path db table |
+
 	tsv-path load-tsv to rows
 	rows size 0= if tsv-path "tsv>db: {0} has no header row" format throw then
 

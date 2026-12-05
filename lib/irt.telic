@@ -184,11 +184,17 @@
 	categories size 1- array to shares
 	model :3pl = model :4pl = or if 0.1 else 0 then to guessing
 	model :4pl = if 0.95 else 1 then to upper
-	shares ( share | share guessing - upper guessing - / logit ) map to intercepts
+	shares ( guessing - upper guessing - / logit ) map to intercepts
 	1 intercepts size 1 do k
 		intercepts k @i intercepts k 1- @i 0.05 - min2 intercepts swap k !i drop
 	loop
-	{ :model model :slope 1 :intercepts intercepts :guessing guessing :upper upper :categories categories } ; internal
+	{ :model model
+	  :slope 1
+	  :intercepts intercepts
+	  :guessing guessing
+	  :upper upper
+	  :categories categories
+	} ; internal
 
 \ ---- estimation ----
 
@@ -205,9 +211,9 @@
 	| items indicators theta |
 
 	indicators matrix? if
-		items ( item | item theta item-probabilities ln ) map to log-probabilities
-		log-probabilities ( probabilities | probabilities 0 1 0 theta num-elements submatrix ) map null ' vstack reduce
-		log-probabilities ( probabilities | probabilities 1 2 0 theta num-elements submatrix ) map null ' vstack reduce
+		items ( theta item-probabilities ln ) map to log-probabilities
+		log-probabilities ( 0 1 0 theta num-elements submatrix ) map null ' vstack reduce
+		log-probabilities ( 1 2 0 theta num-elements submatrix ) map null ' vstack reduce
 		vstack to stacked-log-probabilities
 		indicators stacked-log-probabilities matmul exit
 	then
@@ -224,7 +230,7 @@
 
 	covariates null? if weights transpose exit then
 	theta covariates coefficients matmul - sq variance -2 * / exp to density
-	density density row-sums / ; internal
+	density dup row-sums / ; internal
 
 \ the posterior over the nodes for every response pattern, as P×Q, and the marginal log-likelihood of the people giving them, from the summed log-likelihoods, the prior (trait-prior) and each pattern's count
 : posterior ( log-likelihood prior counts -- posterior marginal )
@@ -255,8 +261,8 @@
 : coefficient-standard-errors ( items indicators theta pattern-covariates coefficients variance estimate-variance counts -- errors )
 	| items indicators theta pattern-covariates coefficients variance estimate-variance counts |
 
-	items ( item | item item-reported-vector ) map to item-vectors
-	item-vectors ( vector | vector num-elements ) map to item-sizes
+	items ' item-reported-vector map to item-vectors
+	item-vectors ' num-elements map to item-sizes
 	item-sizes 0 ' + reduce to n-item-parameters
 	coefficients num-elements to n-coefficients
 	item-vectors null ' vstack reduce coefficients vstack
@@ -397,11 +403,19 @@
 			items likelihood-indicators theta pattern-covariates coefficients variance estimate-variance counts coefficient-standard-errors to coefficient-errors
 		then
 	then
-	items ( item | item item item-difficulties :difficulties ! ) map to items
+	items ( dup item-difficulties :difficulties ! ) map to items
 
-	{ :items items :log-likelihood marginal :cycles cycles :converged converged
-	  :latent-variance variance :coefficients coefficients :coefficient-errors coefficient-errors
-	  :covariates covariates :nodes nodes :weights weights } ;
+	{ :items items
+	  :log-likelihood marginal
+	  :cycles cycles
+	  :converged converged
+	  :latent-variance variance
+	  :coefficients coefficients
+	  :coefficient-errors coefficient-errors
+	  :covariates covariates
+	  :nodes nodes
+	  :weights weights
+	} ;
 
 \ ---- bifactor ----
 
@@ -427,7 +441,7 @@
 	| items members correct incorrect general specific |
 
 	members ( j | items j @i general specific bifactor-log-probabilities ) map to logs
-	correct logs ( first ) map null ' vstack reduce matmul
+	correct logs ' first map null ' vstack reduce matmul
 	incorrect logs ( 1 @i ) map null ' vstack reduce matmul + ; internal
 
 \ the bifactor E-step at the items, the specific factors in parallel (pmap): the marginal log-likelihood summed over the people giving each response pattern, each pattern's posterior over the general nodes (P×Q), and per specific factor [ conditional integrated ]: conditional the posterior over the specific nodes at each pattern and general node ((P·Q)×Q), integrated the log of the specific factor's likelihood summed over its nodes ((P·Q)×1); each factor's exponentials are computed once and serve both. layout is fit-bifactor's frame of fixed quantities
@@ -451,7 +465,7 @@
 		shifted row-sums to sums
 		[ shifted sums / sums ln peaks + ]
 	) pmap to factor-terms
-	factor-terms ( term | term 1 @i n-patterns n-nodes reshape ) map by-general ' + reduce
+	factor-terms ( 1 @i n-patterns n-nodes reshape ) map by-general ' + reduce
 	layout@log-weight-row + to weighted
 	weighted row-log-sum-exp to pattern-log-likelihood
 	pattern-log-likelihood layout@counts * sum
@@ -504,7 +518,7 @@
 	n-grid iota ( c | nodes c n-nodes % drop @e ) map vector transpose to grid-specific
 	grid-general transpose grid-specific transpose hstack n-grid 1 0-matrix 1 + hstack to grid-design
 	general-row transpose n-nodes 1 0-matrix 1 + hstack to general-design
-	groups array>set set>array ( group | group 0 > ) filter to factors
+	groups array>set set>array ( 0 > ) filter to factors
 	n-items iota ( j | groups j @i 0 = ) filter to general-items
 	factors ( factor | n-items iota ( j | groups j @i factor = ) filter ) map to factor-items
 	responses null pattern-rows to members to counts drop to patterns
@@ -515,17 +529,30 @@
 	correct-indicators general-items select-columns-of to general-correct
 	incorrect-indicators general-items select-columns-of to general-incorrect
 	factor-items ( members | correct-indicators members select-columns-of ) map to factor-correct
-	{ :nodes nodes :weights weights :general-items general-items :factor-items factor-items :factors factors
-	  :general-correct general-correct :general-incorrect general-incorrect
+	{ :nodes nodes
+	  :weights weights
+	  :general-items general-items
+	  :factor-items factor-items
+	  :factors factors
+	  :general-correct general-correct
+	  :general-incorrect general-incorrect
 	  :factor-correct factor-correct
 	  :factor-incorrect factor-items ( members | incorrect-indicators members select-columns-of ) map
 	  :general-correct-rows general-correct transpose
 	  :general-answered-rows answered-indicators general-items select-columns-of transpose
-	  :factor-correct-rows factor-correct ( correct | correct transpose ) map
+	  :factor-correct-rows factor-correct ' transpose map
 	  :factor-answered-rows factor-items ( members | answered-indicators members select-columns-of transpose ) map
-	  :general-row general-row :grid-general grid-general :grid-specific grid-specific :log-weight-row log-weight-row
-	  :general-design general-design :grid-design grid-design
-	  :n-patterns n-patterns :n-nodes n-nodes :counts counts :members members } ; internal
+	  :general-row general-row
+	  :grid-general grid-general
+	  :grid-specific grid-specific
+	  :log-weight-row log-weight-row
+	  :general-design general-design
+	  :grid-design grid-design
+	  :n-patterns n-patterns
+	  :n-nodes n-nodes
+	  :counts counts
+	  :members members
+	} ; internal
 
 \ fit a bifactor 2PL to binary responses, an N×J matrix of 0, 1 and NaN for missing: groups, an array of J whole numbers, gives each item's specific factor, or 0 for an item on the general trait only, and every specific factor needs at least two items; each item's chance of a correct response is σ(a·θg + c·θs + d), the general trait θg and the specific traits independent standard normals. Bock and Aitkin's EM over the distinct response patterns with Gibbons and Hedeker's dimension reduction: each specific factor is integrated at every general node, over :quadrature-points (21) Gauss–Hermite nodes per dimension, so the work is two-dimensional whatever the number of specific factors; each item's M-step is Newton steps on its expected counts. Options also :max-cycles (500) and :tolerance (1e-4), the largest change of any parameter between cycles that counts as converged. Answers { :items :log-likelihood :cycles :converged :nodes :weights :bifactor }, :log-likelihood at the returned items, :bifactor 1; each item { :model :slope :specific-slope :group :intercepts :difficulties }, :specific-slope 0 for an item on the general trait only
 : fit-bifactor ( responses groups options -- fit )
@@ -533,13 +560,13 @@
 
 	responses n-columns to n-items
 	groups size n-items = not if n-items groups size "fit-bifactor: {0} groups for {1} items" format throw then
-	groups ( group | group 0 < group group ftruncate = not or ) find-first to bad-group
+	groups ( group | group 0 < group dup ftruncate = not or ) find-first to bad-group
 	bad-group null? not if bad-group "fit-bifactor: group {0} is not a whole number from 0 up" format throw then
 	responses 0 eq responses 1 eq + responses nan? + 0 eq sum 0 > if "fit-bifactor: responses must be 0, 1 or NaN" throw then
 	options :max-cycles 500 @or to max-cycles
 	options :tolerance 1e-4 @or to tolerance
 	options :quadrature-points 21 @or to n-nodes
-	groups array>set set>array ( group | group 0 > ) filter to factors
+	groups array>set set>array ( 0 > ) filter to factors
 	factors ( factor | n-items iota ( j | groups j @i factor = ) filter ) map to factor-items
 	factors size iota ( f | factor-items f @i size 2 < ) find-first to lone-factor
 	lone-factor null? not if factors lone-factor @i "fit-bifactor: specific factor {0} has fewer than two items" format throw then
@@ -563,8 +590,16 @@
 		answered num-elements 0 = if j "fit-bifactor: item {0} has no responses" format throw then
 		answered mean 1e-3 1 1e-3 - clamp to share
 		groups j @i 0 = if 0 else 0.5 then to specific-slope
-		items { :model :2pl :slope 1 :specific-slope specific-slope :group groups j @i
-		  :intercepts [ share logit ] :guessing 0 :upper 1 :categories [ 0 1 ] } add-last! drop
+		items
+		{ :model :2pl
+		  :slope 1
+		  :specific-slope specific-slope
+		  :group groups j @i
+		  :intercepts [ share logit ]
+		  :guessing 0
+		  :upper 1
+		  :categories [ 0 1 ]
+		} add-last! drop
 	loop
 
 	options :progress 0 @or to progress
@@ -607,8 +642,15 @@
 	repeat
 
 	items layout bifactor-e-step drop drop to marginal
-	items ( item | item item item-difficulties :difficulties ! ) map to items
-	{ :items items :log-likelihood marginal :cycles cycles :converged converged :nodes nodes :weights weights :bifactor 1 } ;
+	items ( dup item-difficulties :difficulties ! ) map to items
+	{ :items items
+	  :log-likelihood marginal
+	  :cycles cycles
+	  :converged converged
+	  :nodes nodes
+	  :weights weights
+	  :bifactor 1
+	} ;
 
 \ every person's bifactor trait vector, general then specific 1..S, and its standard errors, from a
 \ fit-bifactor fit and binary responses in the fit's columns: method :eap, the posterior means and
@@ -620,7 +662,7 @@
 
 	fit :bifactor 0 @or not if "bifactor-scores: the fit is not a bifactor fit" throw then
 	fit@items to items
-	items ( item | item@group ) map to groups
+	items ( @group ) map to groups
 	responses groups fit@nodes num-elements bifactor-layout to layout
 	layout@n-patterns to n-patterns
 	layout@n-nodes to n-nodes
@@ -633,9 +675,13 @@
 		joint layout@grid-specific transpose matmul to means
 		[ means joint layout@grid-specific sq transpose matmul means sq - 0 max2 sqrt ]
 	) map to specific
-	specific ( pair | pair first ) map general-means ' hstack reduce to means
-	specific ( pair | pair 1 @i ) map general-errors ' hstack reduce to errors
-	method :eap = if { :theta means layout@members select-rows :se errors layout@members select-rows } exit then
+	specific ' first map general-means ' hstack reduce to means
+	specific ( 1 @i ) map general-errors ' hstack reduce to errors
+	method :eap = if
+		{ :theta means layout@members select-rows
+		  :se errors layout@members select-rows
+		} exit
+	then
 	method :map = not if method "bifactor-scores: unknown method {0}; :eap or :map" format throw then
 
 	layout@factors size 1+ to n-traits
@@ -663,7 +709,9 @@
 		mode objective numeric-hessian inverse diagonal sqrt to curvature-errors
 		0 n-traits 1 do k mode-errors curvature-errors 0 k @i,j n k !i,j drop loop
 	loop
-	{ :theta modes layout@members select-rows :se mode-errors layout@members select-rows } ;
+	{ :theta modes layout@members select-rows
+	  :se mode-errors layout@members select-rows
+	} ;
 
 \ ---- scoring ----
 
@@ -684,7 +732,11 @@
 	items indicators theta total-log-likelihood prior counts posterior drop to posteriors
 	posteriors theta transpose matmul to means
 	posteriors theta sq transpose matmul means sq - 0 max2 sqrt to errors
-	method :eap = if { :theta means members select-rows :se errors members select-rows } exit then
+	method :eap = if
+		{ :theta means members select-rows
+		  :se errors members select-rows
+		} exit
+	then
 	method :map = not if method "irt-scores: unknown method {0}; :eap or :map" format throw then
 
 	fit@latent-variance to variance
@@ -693,7 +745,7 @@
 	n-patterns 1 0-matrix to mode-errors
 	covariates null? if n-patterns 1 0-matrix else pattern-covariates fit@coefficients matmul then to prior-means
 	0 n-patterns 1 do n
-		indicators ( person-indicators | person-indicators n @i ) map to person
+		indicators ( n @i ) map to person
 		prior-means n @e to prior-mean
 		( x |
 			items size iota ( j | person j @i items j @i x item-probabilities ln matmul first ) map 0 ' + reduce
@@ -703,7 +755,9 @@
 		modes mode first n !e drop
 		mode-errors mode objective numeric-hessian first 1 swap / sqrt n !e drop
 	loop
-	{ :theta modes members select-rows :se mode-errors members select-rows } ;
+	{ :theta modes members select-rows
+	  :se mode-errors members select-rows
+	} ;
 
 \ an item's Fisher information at trait values. For a fit-irt fit, thetas an array or vector of
 \ trait values, answered as n×1: a dichotomous item's P′²/(P(1 − P)), P′ = (u − g)·a·σ(1 − σ), and a
@@ -719,8 +773,8 @@
 		thetas 0 thetas n-rows 0 1 submatrix to general
 		fitted@group 0 = if thetas n-rows 1 0-matrix else thetas fitted@group @j then to specific
 		general fitted@slope * specific fitted@specific-slope * + fitted@intercepts first + sigmoid to p
-		p 1 p - * to spread
-		spread fitted@slope sq * spread fitted@specific-slope sq * hstack spread fitted@slope fitted@specific-slope * * hstack
+		p 1 p - * to bernoulli-variance
+		bernoulli-variance fitted@slope sq * bernoulli-variance fitted@specific-slope sq * hstack bernoulli-variance fitted@slope fitted@specific-slope * * hstack
 		exit
 	then
 	thetas matrix? if thetas as-column else thetas vector then transpose to theta
@@ -735,8 +789,8 @@
 		padded 1 n-rows-padded 0 theta num-elements submatrix - to derivatives
 		derivatives sq fitted theta item-probabilities / column-sums transpose exit
 	then
-	fitted@intercepts first theta slope * + sigmoid to s
-	s 1 s - * slope * fitted@upper fitted@guessing - * to derivative
+	fitted@intercepts first theta slope * + sigmoid to logistic-value
+	logistic-value 1 logistic-value - * slope * fitted@upper fitted@guessing - * to derivative
 	fitted theta item-probabilities 1 2 0 theta num-elements submatrix to p
 	derivative sq p 1 p - * / transpose ;
 

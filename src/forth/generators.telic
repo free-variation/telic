@@ -9,9 +9,12 @@
 \ the first count values the producer yields
 : gen-take ( producer count -- array )
 	| producer count |
+
 	producer start-generator
 	>side
-	( side> resume >side ) count 1 - times
+	1 count 1 do value-index
+		side> resume >side
+	loop
 	side-drop
 	count array ;
 
@@ -20,6 +23,7 @@
 \ marker left when the producer falls off (a continuation never equals the symbol)
 : gen-each ( producer consumer -- )
 	| producer consumer |
+
 	:gen-end producer start-generator
 	begin
 		dup :gen-end = if drop exit then

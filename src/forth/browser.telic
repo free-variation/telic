@@ -56,6 +56,7 @@
 \ platform default handler (a normal tab); a relative path resolves against cwd
 : open-app-window ( path -- )
 	| path |
+
 	find-browser to browser
 	browser null? if
 		[ "open" path ] run-result :status @ 0 = not if

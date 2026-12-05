@@ -4,6 +4,7 @@
 \ a matrix answers its last n row-major elements as an nx1 vector
 : nlast ( arr/matrix n -- arr'/vector )
 	| source n |
+
 	source quantity? if
 		source magnitude n nlast source unit-of * exit
 	then
@@ -57,7 +58,6 @@ inline
 : set>array ( set -- arr ) sort ;
 inline
 
-\ sorted by the key xt ( element -- key ) extracts
 \ the token a sort key stands for: a symbol reads that field from each
 \ element, an xt already computes one
 : key-xt ( key -- xt )
@@ -66,6 +66,7 @@ inline
 		type-of "expected a symbol or execution token key; got {0}" format throw
 	then ; internal
 
+\ items in ascending order of the key xt computes for each, equal keys in index order
 : (sort-by-key) ( items xt -- items' ) over swap map argsort select-rows ; internal
 
 \ sorted by a key: a symbol names a field of each element frame, an xt
@@ -74,6 +75,7 @@ inline
 \ the passes run from the last key backwards
 : sort-by ( items key -- items' )
 	| items key |
+
 	key array? not if items key key-xt (sort-by-key) exit then
 
 	key size 1- -1 -1 do k

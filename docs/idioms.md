@@ -37,18 +37,30 @@ through consumption to its destination — a `to name`, a store, a print, an
 `expect=`. Nothing in the syntax marks it; the layout does.
 
 - A short sentence is one line: `panel@adds_program mean dup 0.1724 0.0005 expect-near`.
-- A long sentence breaks at major clauses, continuations indented — subject
-  first, a quotation or key list on its own line, the verb and destination
-  last:
+- A long sentence breaks at major clauses. Continuation lines sit at the
+  subject's column, not indented under it; they indent only inside an open
+  quotation, frame, array, `if … then`, loop or definition.
+- A sentence of two or more stages that spans lines puts the subject alone on
+  its line and each stage on its own line. A stage is a combinator step: a
+  quotation, an xt (`' size sort-by`) or a local holding a quotation, with its
+  combinator. A multi-line quotation opens on its own line, indents its body 4,
+  and closes `) combinator` at the subject's column. A subject with a single
+  quotation keeps it on the subject's line (`grades ( grade |` … `) each`):
 
   ```forth
-  2019 2024 range
-      ( panel@adds_program panel@fy rot addition-rate )
-      map vector to addition-rate-by-year
+  rows
+  ( row | row@grade 3 = ) filter
+  ( row |
+      { :lemma row@lemma
+        :tier row@tier
+      }
+  ) map to grade-3-words
   ```
 
-- A frame beyond about three keys goes vertical — one `:key value` per line,
-  each value possibly a whole computation, the closing `}` on its own line:
+- A frame of two or more keys goes vertical — one `:key value` per line, the
+  keys aligned under the first, each value possibly a whole computation, a
+  nested frame value opening on the line after its key, the closing `}` on its
+  own line at the column of its `{`:
 
   ```forth
   { :fy_2020 risk-panel@fy 2020 eq
@@ -57,7 +69,16 @@ through consumption to its destination — a `to name`, a store, a print, an
   } merge
   ```
 
-- A long symbol array likewise, one key per line between `[` and `]`.
+- A long symbol array likewise, one key per line between `[` and `]`. An array
+  whose last element is a multi-line frame starts each frame on its own line
+  (never `} {`) and closes with `]` on its own line at the column of its `[`:
+
+  ```forth
+  [ { :role "user"
+      :content prompt
+    }
+  ] to messages
+  ```
 - Code is split into paragraphs, one blank line between them: in a definition
   the guard clauses (each ending in `exit`), the work, the result; in a script
   or test file each group of sentences that serves one step.
@@ -109,7 +130,12 @@ through consumption to its destination — a `to name`, a store, a print, an
 
 - A combinator argument that is one existing word is that word's xt, not a
   quotation around it: `' size sort-by`, not `( size ) sort-by`. Write a
-  quotation when the body is a literal, several words, or needs a head. The two
+  quotation when the body is a literal, several words, or needs a head. A
+  head whose parameter is used once, as the body's first word, is dropped and
+  the value used where it already sits on the stack: `( @names_real not ) filter`,
+  not `( row | row@names_real not ) filter`.
+- A value needed twice in a row is pushed once and duplicated:
+  `premises dup size`, not `premises premises size`. The two
   are not only styled differently — a quotation is a compiled body the
   combinator dispatches into, an xt is called directly — and `fold-times`
   distinguishes them, taking a primitive combiner without touching the data

@@ -3,6 +3,7 @@
 \ lands in the last bin; a constant vector takes the range value +/- 1.
 : histogram-table ( data n-bins -- table )
 	| data n-bins |
+
 	n-bins 1 < if n-bins "histogram-table: expected at least 1 bin; got {0}" format throw then
 	data as-column drop-nans to data
 	data num-elements to n-values
@@ -18,11 +19,15 @@
 		counts bin @e 1+ to tally
 		counts tally bin !e drop
 	loop
-	{ :counts counts :low low :bin-width bin-width } ;
+	{ :counts counts
+	  :low low
+	  :bin-width bin-width
+	} ;
 
 \ empirical CDF: finite elements sorted ascending, cumulative fractions (i+1)/n
 : ecdf ( v -- xs ys )
 	| v |
+
 	v as-column drop-nans to v
 	v num-elements to n
 	n 0= if "ecdf: no finite values" throw then
@@ -33,17 +38,18 @@
 \ [1e-12, 1-1e-12] so overconfidence scores badly instead of dropping ln 0 terms
 : binomial-deviance ( y p -- dev )
 	| y p |
+
 	p dup 1e-12 < 1e-12 mesh dup 1 1e-12 - > 1 1e-12 - mesh to p
 	y p ln * 1 y - 1 p - ln * + sum -2 * ;
 
 \ round-robin deal in the given order: [ [train test] .. ]
 : cv-folds ( units n-folds -- folds )
 	| units n-folds |
+
 	n-folds 2 < if n-folds "cross-validate: expected at least 2 folds; got {0}" format throw then
 	units size n-folds < if units size n-folds "cross-validate: {0} folds exceed {1} units" format throw then
 	units size iota vector n-folds mod to fold-ids
-	n-folds iota
-	( f |
+	n-folds iota ( f |
 		fold-ids f eq 1 swap - where units swap select-rows
 		fold-ids f eq where units swap select-rows
 		2 array
@@ -56,8 +62,8 @@
 \ the CV estimate, std for the standard error the 1-SE rule needs)
 : cross-validate ( units n-folds fit-xt score-xt -- fold-losses )
 	| units n-folds fit score |
-	units n-folds cv-folds
-	( fold |
+
+	units n-folds cv-folds ( fold |
 		fold 0 @i fit execute
 		fold 1 @i score execute
 	) map vector ;
@@ -82,6 +88,7 @@
 \ { :min :q1 :median :mean :q3 :max } of the finite elements; :missing when any
 : vector-summary ( v -- fr )
 	| v |
+
 	v nonmissing-count to n-finite
 	v num-elements n-finite - to n-missing
 	n-finite 0 > if
@@ -110,6 +117,7 @@
 \ distinct non-missing values of a text column; :missing when any
 : text-summary ( cells -- fr )
 	| cells |
+
 	cells size 0= if { } exit then
 	cells nan? sum to n-missing
 	{ :distinct cells ( null? not ) filter array>set size }
@@ -122,14 +130,15 @@
 \ per-column summaries keyed by column name
 : dataset-summary ( dataset -- fr )
 	| dataset |
-	dataset dataset keys
+
+	dataset dup keys
 	( 2 pick swap @ dup numeric-column? swap array? or not ) filter nip to unfit-columns
 	unfit-columns size 0 > if
 		dataset unfit-columns 0 @i @ type-of
 		unfit-columns 0 @i
 		"summary: column :{0} holds {1}; expected a matrix, quantity, or array" format throw
 	then
-	dataset dataset keys dup
+	dataset dup keys dup
 	( 3 pick swap @ column-summary ) map
 	rot drop frame ; internal
 
@@ -148,7 +157,10 @@
 	mat tail quantile
 	mat 1 tail - quantile ;
 
+\ n elements drawn from the array without replacement
 : sample-without-replacement ( arr n -- arr ) false sample ; inline
+
+\ n elements drawn from the array with replacement
 : sample-with-replacement ( arr n -- arr ) true sample ; inline
 
 \ resampling domain size: an array's elements, else rows
@@ -159,16 +171,18 @@
 \ are identical regardless of worker scheduling. No resample outlives its fit.
 : bootstrap-with ( data fit-xt replications fit-mapper -- [estimates] )
 	| data fit-xt replications fit-mapper |
+
 	2147483647 random-int to run-seed
 
-	replications iota
-	( i |
+	replications iota ( i |
 		data dup n-observations run-seed i + resample-indices-ext select-rows
 		fit-xt execute
-	)
-	fit-mapper execute ;
+	) fit-mapper execute ;
 
+\ B refits of fit-xt over resamples of data, run in turn
 : bootstrap ( data fit-xt B -- arr ) ' map bootstrap-with ;
+
+\ B refits of fit-xt over resamples of data, run in parallel
 : pbootstrap ( data fit-xt B -- arr ) ' pmap bootstrap-with ;
 
 \ logistic elementwise: maps reals to (0,1)
@@ -177,6 +191,7 @@
 \ drop pairs where either element is NaN; magnitudes taken
 : complete-cases ( xs ys -- xs' ys' )
 	| xs ys |
+
 	xs magnitude as-column to xs
 	ys magnitude as-column to ys
 	xs nan? ys nan? + 0 eq where to keep
@@ -186,6 +201,7 @@
 \ sample covariance over the complete pairs (n-1 denominator, matching var)
 : covariance ( xs ys -- f )
 	| xs ys |
+
 	xs ys complete-cases to ys to xs
 	xs num-elements to n
 	n 2 < if n "covariance: expected at least 2 complete pairs; got {0}" format throw then
@@ -194,12 +210,13 @@
 \ Pearson correlation coefficient over the complete pairs
 : correlation-pearson ( xs ys -- r )
 	| xs ys |
+
 	xs ys complete-cases to ys to xs
 	xs num-elements 2 < if xs num-elements "correlation-pearson: expected at least 2 complete pairs; got {0}" format throw then
 	xs as-column dup mean - to centered-xs
 	ys as-column dup mean - to centered-ys
 
-	centered-xs centered-xs dot centered-ys centered-ys dot *
+	centered-xs dup dot centered-ys dup dot *
 	dup 0 = if 
 		drop null 
 	else
@@ -209,6 +226,7 @@
 \ 0-based midranks as nx1: tied values share the mean of their positions; NaNs rank last in index order
 : ranks ( vector -- ranks )
 	| values |
+
 	values magnitude as-column to values
 	values argsort to order
 	values order select-rows to sorted-values
@@ -237,14 +255,14 @@
 \ row (outcomes stay aligned); both classes must be present
 : auc ( outcomes scores -- f )
 	| outcomes scores |
+
 	outcomes scores complete-cases to scores to outcomes
 	outcomes 0.5 > where scores swap select-rows to positives
 	outcomes 0.5 < where scores swap select-rows to negatives
 	positives num-elements 0 = negatives num-elements 0 = or if
 		"auc: both a positive and a negative outcome required" throw then
 	
-	positives matrix>array
-	( positive-score |
+	positives matrix>array ( positive-score |
 		negatives positive-score < sum negatives positive-score <= sum +
 	) map vector sum
 	0.5 * positives num-elements negatives num-elements * / ;
@@ -258,6 +276,7 @@
 \ qnorm tail expansion at sqrt(-2 ln p); signed for the lower tail
 : qnorm-tail ( tail-deviate -- z )
 	| tail-deviate |
+
 	-7.784894002430293e-3 tail-deviate * -0.3223964580411365 + tail-deviate * -2.400758277161838 + tail-deviate * -2.549732539343734 + tail-deviate * 4.374664141464968 + tail-deviate * 2.938163982698783 +
 	7.784695709041462e-3 tail-deviate * 0.3224671290700398 + tail-deviate * 2.445134137142996 + tail-deviate * 3.754408661907416 + tail-deviate * 1 +
 	/ ; internal
@@ -265,6 +284,7 @@
 \ standard normal quantile (inverse CDF); Acklam's rational approximation
 : qnorm ( probability -- z )
 	| probability |
+
 	probability 0 > probability 1 < and not if probability "qnorm: expected a probability in (0, 1); got {0}" format throw then
 	probability 0.02425 < if probability ln -2 * sqrt qnorm-tail exit then
 	probability 0.97575 > if 1 probability - ln -2 * sqrt qnorm-tail negate exit then
@@ -285,27 +305,28 @@
 \ bootstrap CI for a correlation
 : correlate-with ( xs ys correlation-xt replications -- corr-summary )
 	| xs ys correlation-xt replications |
+
 	xs ys correlation-xt execute to estimate
-	
+
 	xs ys complete-cases augment
 	( resample | resample 0 @j resample 1 @j correlation-xt execute )
 	replications pbootstrap vector to replicate-estimates
 
-
 	replicate-estimates 0.95 ci to high to low
-	{
-		:estimate estimate
-		:se replicate-estimates std
-		:bias replicate-estimates mean estimate -
-		:ci-low low
-		:ci-high high 
+	{ :estimate estimate
+	  :se replicate-estimates std
+	  :bias replicate-estimates mean estimate -
+	  :ci-low low
+	  :ci-high high
 	} ;
 
 \ kendall correlation with 500 bootstraps
 : cor ( xs ys -- corr-summary ) ' correlation-kendall 500 correlate-with ; inline
 
+\ the linearly-interpolated quantile at each probability, as a vector in the values' unit
 : quantiles ( values probs -- quantiles )
 	| values probs |
+
 	values magnitude to bare-values
 	probs ( bare-values swap quantile ) map vector
 	values unit-of * ;

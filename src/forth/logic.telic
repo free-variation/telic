@@ -8,6 +8,7 @@ inline
 \ the same from i+1; the last element runs without a choice point
 : choose-from ( items goal i -- )
 	| items goal i |
+
 	i items size >= if fail exit then
 	i items size 1- = if
 		items i @i goal execute
@@ -25,15 +26,14 @@ inline
 \ binding rolls back — choose collects all instead of committing to one
 : solutions ( items goal -- arr )
 	| items goal |
+
 	[ ] to answers
 	items
 	( element |
 		element goal execute
 		answers swap copy add-last! drop
 		fail
-	)
-	' choose 2curry
-	
+	) ' choose 2curry
 	' identity amb
 	answers ;
 
@@ -41,6 +41,7 @@ inline
 \ n are collected, and bindings roll back as in solutions
 : take-solutions ( items goal n -- arr )
 	| items goal n |
+
 	[ ] to answers
 	items
 	( element |
@@ -48,8 +49,6 @@ inline
 		element goal execute
 		answers swap copy add-last! drop
 		fail
-	)
-	' choose 2curry
-	
+	) ' choose 2curry
 	' identity amb
 	answers ;

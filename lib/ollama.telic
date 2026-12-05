@@ -17,7 +17,9 @@
 	| role content |
 
 	content frame? if content frame>json to content then
-	{ :role role "{0}" format :content content } ;
+	{ :role role "{0}" format
+	  :content content
+	} ;
 
 \ the text a failed request throws: the status and the server's :error when the body holds one, else the body
 : ollama-error ( status body -- text )
@@ -48,7 +50,7 @@
 	null to failure
 	null to pending
 
-	begin process@out read-line to line line null? not while
+	begin process@out read-line to next-line next-line null? not while
 		pending null? not if
 			pending trim size 0 > if
 				pending json>frame to reply
@@ -60,7 +62,7 @@
 				then
 			then
 		then
-		line to pending
+		next-line to pending
 	repeat
 
 	replies pending null? if 0 else pending string>number then failure ; internal
@@ -109,13 +111,21 @@
 \ a completion of the prompt by the model, unstreamed: options a frame of the request's other fields (:system :format :images :options :think …), { } for none; answers the reply, the text under :response
 : ollama-generate ( model prompt options -- reply )
 	| model prompt options |
-	"POST" "generate" options { :model model :prompt prompt :stream :0 } merge ollama-request ;
+
+	"POST" "generate" options
+	{ :model model
+	  :prompt prompt
+	  :stream :0
+	} merge ollama-request ;
 
 \ a completion streamed: each reply handed to the handler ( reply -- ) as it arrives, its piece of text under :response; answers the final reply with :response the whole text
 : ollama-generate-streaming ( model prompt options handler -- reply )
 	| model prompt options handler |
 
-	"generate" options { :model model :prompt prompt } merge handler ollama-stream to replies
+	"generate" options
+	{ :model model
+	  :prompt prompt
+	} merge handler ollama-stream to replies
 
 	replies ( :response "" @or ) map "" join to text
 	replies last copy text :response ! ;
@@ -126,10 +136,10 @@
 
 	reply :message { } @or to piece
 
-	piece :content has? if message message@content piece@content + :content ! drop then
-	piece :thinking has? if message message :thinking "" @or piece@thinking + :thinking ! drop then
-	piece :images null @or array? if message message :images [ ] @or piece@images concat :images ! drop then
-	piece :tool_calls null @or array? if message message :tool_calls [ ] @or piece@tool_calls concat :tool_calls ! drop then
+	piece :content has? if message dup @content piece@content + :content ! drop then
+	piece :thinking has? if message dup :thinking "" @or piece@thinking + :thinking ! drop then
+	piece :images null @or array? if message dup :images [ ] @or piece@images concat :images ! drop then
+	piece :tool_calls null @or array? if message dup :tool_calls [ ] @or piece@tool_calls concat :tool_calls ! drop then
 	piece :tool_name has? if message piece@tool_name :tool_name ! drop then
 
 	message ; internal
@@ -137,16 +147,27 @@
 \ the model's next message in a chat, unstreamed: messages an array of message frames, options a frame of the request's other fields (:tools :format :options :think …), { } for none; answers the reply, the message under :message
 : ollama-chat ( model messages options -- reply )
 	| model messages options |
-	"POST" "chat" options { :model model :messages messages :stream :0 } merge ollama-request ;
+
+	"POST" "chat" options
+	{ :model model
+	  :messages messages
+	  :stream :0
+	} merge ollama-request ;
 
 \ the next message streamed: each reply handed to the handler ( reply -- ) as it arrives, its piece under :message; answers the final reply with :message the pieces gathered into one
 : ollama-chat-streaming ( model messages options handler -- reply )
 	| model messages options handler |
 
-	"chat" options { :model model :messages messages } merge handler ollama-stream to replies
+	"chat" options
+	{ :model model
+	  :messages messages
+	} merge handler ollama-stream to replies
 
 	replies last copy
-	replies { :role "assistant" :content "" } ' ollama-add-piece reduce :message ! ;
+	replies
+	{ :role "assistant"
+	  :content ""
+	} ' ollama-add-piece reduce :message ! ;
 
 \ === tools ===
 
@@ -156,7 +177,11 @@
 \ register a tool: the function definition the model sees, { :name :description :parameters } with :parameters a JSON Schema object, and the word ( arguments -- output ) that runs it, given the arguments frame the model supplied and answering a string or a value sent as its JSON text
 : ollama-add-tool ( definition handler -- )
 	| definition handler |
-	ollama-tool-list { :definition definition :handler handler } add-last! drop ;
+
+	ollama-tool-list
+	{ :definition definition
+	  :handler handler
+	} add-last! drop ;
 
 \ forget every registered tool
 : ollama-forget-tools ( -- )
@@ -165,7 +190,11 @@
 
 \ the registered tools as a chat request's :tools
 : ollama-tools ( -- tools )
-	ollama-tool-list ( entry | { :type "function" :function entry@definition } ) map ;
+	ollama-tool-list ( entry |
+		{ :type "function"
+		  :function entry@definition
+		}
+	) map ;
 
 \ run a tool call a reply asked for, answering the tool message that carries its output: the registered handler for the call's function name, given the call's arguments. An unknown name, or a handler that throws, answers the error as the output, so the model reads it
 : ollama-run-tool ( call -- message )
@@ -174,7 +203,7 @@
 	call@function to function
 	function@name to name
 	function :arguments { } @or to arguments
-	ollama-tool-list ( entry | entry@definition@name name = ) find-first to entry
+	ollama-tool-list ( @definition@name name = ) find-first to entry
 
 	entry null? if
 		name "Error executing tool: no tool named {0}" format to output
@@ -185,7 +214,10 @@
 	then
 	output string? not if output frame>json to output then
 
-	{ :role "tool" :tool_name name :content output } ;
+	{ :role "tool"
+	  :tool_name name
+	  :content output
+	} ;
 
 \ a conversation: each prompt, a string taken as the user's or a message frame, added in turn and answered by a chat offering the registered tools; while a reply asks for tools they run, their messages are added and the model answers again. Answers the whole history, the model's and the tools' messages included
 : ollama-converse ( model prompts options -- messages )
@@ -215,7 +247,10 @@
 : ollama-embed ( model input options -- embeddings )
 	| model input options |
 
-	"POST" "embed" options { :model model :input input } merge ollama-request @embeddings to rows
+	"POST" "embed" options
+	{ :model model
+	  :input input
+	} merge ollama-request @embeddings to rows
 
 	rows flatten rows size matrix ;
 
@@ -241,7 +276,11 @@
 \ copy a model under a new name
 : ollama-copy ( source destination -- )
 	| source destination |
-	"POST" "copy" { :source source :destination destination } ollama-request drop ;
+
+	"POST" "copy"
+	{ :source source
+	  :destination destination
+	} ollama-request drop ;
 
 \ delete a model and its data
 : ollama-delete ( model -- )
@@ -251,7 +290,11 @@
 \ download a model from the registry, answering the final reply, :status success
 : ollama-pull ( model -- reply )
 	| model |
-	"POST" "pull" { :model model :stream :0 } ollama-request ;
+
+	"POST" "pull"
+	{ :model model
+	  :stream :0
+	} ollama-request ;
 
 \ download a model with its progress streamed: each reply ( :status and, while a layer downloads, :total and :completed ) handed to the handler; answers the final reply, which must report success
 : ollama-pull-streaming ( model handler -- reply )
@@ -261,7 +304,11 @@
 \ upload a model to the registry, answering the final reply
 : ollama-push ( model -- reply )
 	| model |
-	"POST" "push" { :model model :stream :0 } ollama-request ;
+
+	"POST" "push"
+	{ :model model
+	  :stream :0
+	} ollama-request ;
 
 \ upload a model with its progress streamed to the handler; answers the final reply, which must report success
 : ollama-push-streaming ( model handler -- reply )
@@ -271,7 +318,11 @@
 \ create a model: fields a frame of the request's other fields, :from an existing model or :files blobs by file name, and :system :template :parameters :quantize …; answers the final reply
 : ollama-create ( model fields -- reply )
 	| model fields |
-	"POST" "create" fields { :model model :stream :0 } merge ollama-request ;
+
+	"POST" "create" fields
+	{ :model model
+	  :stream :0
+	} merge ollama-request ;
 
 \ create a model with its progress streamed to the handler; answers the final reply, which must report success
 : ollama-create-streaming ( model fields handler -- reply )

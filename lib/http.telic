@@ -8,6 +8,7 @@
 \ unsupported URL) throws curl's message
 : http-request ( method url headers body -- response )
 	| method url headers body |
+
 	headers
 	[ "curl" "-sS" "-X" method url "-w" "\n%{http_code}" ]
 	( argv header | argv "-H" add-last! header add-last! ) reduce
@@ -18,7 +19,8 @@
 	result :out @ to out
 	out byte-size to n
 	{ :status out n 3 - n byte-substring string>number
-	  :body out 0 n 4 - byte-substring } ;
+	  :body out 0 n 4 - byte-substring
+	} ;
 
 \ the body when the status is 2xx; throws "http status NNN" otherwise
 : require-2xx ( response -- body )

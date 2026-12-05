@@ -42,30 +42,51 @@ false to mcp-legacy
 
 \ the _meta every result carries, identifying the server
 : mcp-server-meta ( -- fr )
-  { :io.modelcontextprotocol/serverInfo { :name "telic" :version telic-version } } ; internal
+  { :io.modelcontextprotocol/serverInfo
+      { :name "telic"
+        :version telic-version
+      }
+  } ; internal
 
 \ a success response; every result carries its resultType and the server identity
 : mcp-answer ( id result -- )
   | id result |
+
+  result to body
+  mcp-legacy not if
+    { :resultType "complete"
+      :_meta mcp-server-meta
+    } body merge to body
+  then
+
   { :jsonrpc "2.0"
-	:id id
-	:result mcp-legacy if result else { :resultType "complete" :_meta mcp-server-meta } result merge then
+    :id id
+    :result body
   } mcp-send ; internal
 
 \ an error response
 : mcp-fail ( id code message -- )
   | id code message |
+
   { :jsonrpc "2.0"
-	:id id
-	:error { :code code :message message }
+    :id id
+    :error
+      { :code code
+        :message message
+      }
   } mcp-send ; internal
 
 \ an error response carrying a data member
 : mcp-fail-with ( id code message data -- )
   | id code message data |
+
   { :jsonrpc "2.0"
-	:id id
-	:error { :code code :message message :data data }
+    :id id
+    :error
+      { :code code
+        :message message
+        :data data
+      }
   } mcp-send ; internal
 
 \ a JSON boolean, which is a reserved symbol rather than a float
@@ -82,7 +103,11 @@ false to mcp-legacy
 \ register a tool: its definition frame and the word that runs it
 : mcp-add-tool ( definition handler -- )
   | definition handler |
-  mcp-tool-registry { :definition definition :handler handler } add-last! drop ;
+
+  mcp-tool-registry
+  { :definition definition
+    :handler handler
+  } add-last! drop ;
 
 \ the tool definitions, in registration order
 : mcp-tool-definitions ( -- arr )
@@ -91,8 +116,8 @@ false to mcp-legacy
 \ the registry entry a tools/call names
 : mcp-find-tool ( name -- entry|null )
   | name |
-  mcp-tool-registry
-	( entry | entry :definition @ :name @ name = ) find-first ; internal
+
+  mcp-tool-registry ( @definition@name name = ) find-first ; internal
 
 \ ---- sessions ----
 
@@ -110,7 +135,7 @@ false to mcp-legacy
   mcp-sessions values ( mcp-busy? not ) filter to idle
   idle size 0 = if false exit then
 
-  idle idle 0 @i ( oldest candidate | oldest@used candidate@used <= if oldest else candidate then ) reduce to oldest
+  idle dup 0 @i ( oldest candidate | oldest@used candidate@used <= if oldest else candidate then ) reduce to oldest
   oldest@child end-process
   mcp-sessions oldest@session string>symbol delete-at drop
   true ; internal
@@ -118,6 +143,7 @@ false to mcp-legacy
 \ the session's state, with a live child; null when the server is full
 : mcp-session ( session -- state|null )
   | session |
+
   session string>symbol to key
 
   mcp-sessions key has? if
@@ -131,15 +157,15 @@ false to mcp-legacy
   then
 
   { :session session
-	:child mcp-spawn
-	:used now
-	:request-id null
-	:marker ""
-	:buffer ""
-	:output [ ]
-	:failed false
-	:expiry 0
-	:queue [ ]
+    :child mcp-spawn
+    :used now
+    :request-id null
+    :marker ""
+    :buffer ""
+    :output [ ]
+    :failed false
+    :expiry 0
+    :queue [ ]
   } to fresh
   mcp-sessions fresh key ! drop
 
@@ -150,6 +176,7 @@ false to mcp-legacy
 \ in it is doubled — that is the only escape a Telic string has.
 : mcp-eval-source ( code marker -- source )
   | code marker |
+
   [ mcp-quote code mcp-quote mcp-quote mcp-quote + replace mcp-quote
 	" ' evaluate curry ( dup frame? if :message @ then . cr "
 	mcp-quote mcp-error-mark mcp-quote
@@ -160,13 +187,20 @@ false to mcp-legacy
 \ answer one tools/call; every handler answers through this
 : mcp-tool-result ( id text failed -- )
   | id text failed |
-  id { :content [ { :type "text" :text text } ]
-	   :isError failed mcp-json-bool
-	 } mcp-answer ;
+
+  id
+  { :content
+      [ { :type "text"
+          :text text
+        }
+      ]
+    :isError failed mcp-json-bool
+  } mcp-answer ;
 
 \ hand a call to an idle session's child
 : mcp-start-call ( state id code -- )
   | state id code ^mcp-eval-counter |
+
   ++ mcp-eval-counter
   \ the random part keeps evaluated code that prints the marker text from ending
   \ its own call early; the counter alone would be guessable
@@ -184,6 +218,7 @@ false to mcp-legacy
 \ answer the call in flight and nothing more; the child may be gone
 : mcp-answer-call ( state -- )
   | state |
+
   state@request-id to id
   state@output mcp-newline join to text
   state@failed to failed
@@ -194,6 +229,7 @@ false to mcp-legacy
 \ answer the call in flight, then start the next one queued for this session
 : mcp-finish-call ( state -- )
   | state |
+
   state mcp-answer-call
 
   state@queue size 0 > if
@@ -205,12 +241,12 @@ false to mcp-legacy
 \ forget a session whose child is gone, closing its pipes and failing its queue
 : mcp-forget-session ( state -- )
   | state |
+
   state@child :in @ close
   state@child :out @ close
   state@child :err @ close
 
-  state@queue
-	( :id @ "the session was stopped before this call ran" true mcp-tool-result ) each
+  state@queue ( :id @ "the session was stopped before this call ran" true mcp-tool-result ) each
 
   mcp-sessions state@session string>symbol delete-at drop ; internal
 
@@ -220,6 +256,7 @@ false to mcp-legacy
 \ its output, and the text before it is that call's last output.
 : mcp-take-line ( line state -- )
   | line state |
+
   line state@marker has? if
 	line state@marker split 0 @i to printed
 	printed byte-size 0 > if state@output printed add-last! drop then
@@ -234,6 +271,7 @@ false to mcp-legacy
 \ read what a child has written and act on every complete line
 : mcp-drain ( state -- )
   | state |
+
   mcp-sessions state@session string>symbol has? not if exit then
 
   state@child :out @ read-available to chunk
@@ -259,6 +297,7 @@ false to mcp-legacy
 \ a call that overran its deadline: kill the child, say so, drop the session
 : mcp-expire ( state -- )
   | state |
+
   state@child :pid @ stop drop
   mcp-call-seconds "the call exceeded {0:g} seconds and the session was stopped" format to reason
   state@output reason add-last! drop
@@ -273,6 +312,7 @@ false to mcp-legacy
 \ what keeps this to the single token help reads
 : mcp-help-text ( word -- text failed )
   | word |
+
   "help " word + ' evaluate curry ' stdout>string curry catch if
 	dup frame? if :message @ then true exit
   then
@@ -282,6 +322,7 @@ false to mcp-legacy
 \ the telic-help tool
 : mcp-help-tool ( id arguments -- )
   | id arguments |
+
   arguments :word has? not if
 	id -32602 "Invalid params: telic-help takes a word string" mcp-fail exit
   then
@@ -302,6 +343,7 @@ false to mcp-legacy
 \ the telic-eval tool
 : mcp-eval-tool ( id arguments -- )
   | id arguments |
+
   arguments :code has? not arguments :session has? not or if
 	id -32602 "Invalid params: telic-eval takes a code string and a session string" mcp-fail exit
   then
@@ -321,7 +363,10 @@ false to mcp-legacy
   then
 
   state mcp-busy? if
-	state@queue { :id id :code code } add-last! drop exit
+	state@queue
+	{ :id id
+	  :code code
+	} add-last! drop exit
   then
 
   state id code mcp-start-call ; internal
@@ -329,6 +374,7 @@ false to mcp-legacy
 \ dispatch one tools/call through the registry
 : mcp-call-tool ( id params -- )
   | id params |
+
   params :name "" @or to wanted
   wanted mcp-find-tool to entry
 
@@ -344,25 +390,34 @@ false to mcp-legacy
   :title "Evaluate Telic source"
   :description mcp-instructions
   :inputSchema
-	{ :type "object"
-	  :properties
-		{ :code { :type "string" :description "Telic source to evaluate" }
-		  :session { :type "string"
-					 :description "Names the interpreter this call runs in. Reusing a name reuses its state; a call that runs longer than the server's limit stops that session, and the next call naming it starts a fresh interpreter." }
-		}
-	  :required [ "code" "session" ]
-	}
+    { :type "object"
+      :properties
+        { :code
+            { :type "string"
+              :description "Telic source to evaluate"
+            }
+          :session
+            { :type "string"
+              :description "Names the interpreter this call runs in. Reusing a name reuses its state; a call that runs longer than the server's limit stops that session, and the next call naming it starts a fresh interpreter."
+            }
+        }
+      :required [ "code" "session" ]
+    }
 } ' mcp-eval-tool mcp-add-tool
 
 { :name "telic-help"
   :title "Read a word's reference entry"
   :description "Answer the reference entry for one Telic word: its stack effect, what it does, its cost, and a worked example. Read-only and sessionless. An unknown name answers that it is unknown."
   :inputSchema
-	{ :type "object"
-	  :properties
-		{ :word { :type "string" :description "The word to look up, exactly as it is spelled, such as sort or dataset>matrix" } }
-	  :required [ "word" ]
-	}
+    { :type "object"
+      :properties
+        { :word
+            { :type "string"
+              :description "The word to look up, exactly as it is spelled, such as sort or dataset>matrix"
+            }
+        }
+      :required [ "word" ]
+    }
 } ' mcp-help-tool mcp-add-tool
 
 \ ---- version negotiation and dispatch ----
@@ -375,6 +430,7 @@ false to mcp-legacy
 \ whether the request carries every required _meta field
 : mcp-meta-complete? ( params -- bool )
   | params |
+
   params :_meta { } @or to meta
   meta :io.modelcontextprotocol/protocolVersion has?
   meta :io.modelcontextprotocol/clientCapabilities has? and ; internal
@@ -382,36 +438,47 @@ false to mcp-legacy
 \ the version this server speaks, and the one the client asked for
 : mcp-unsupported-version ( id requested -- )
   | id requested |
+
   id -32022 "Unsupported protocol version"
-  { :supported [ mcp-protocol-version ] :requested requested }
-  mcp-fail-with ; internal
+  { :supported [ mcp-protocol-version ]
+    :requested requested
+  } mcp-fail-with ; internal
 
 \ what this server supports, in one response
 : mcp-discover ( id -- )
   | id |
-  id { :supportedVersions [ mcp-protocol-version ]
-	   :capabilities { :tools { } }
-	   :instructions mcp-instructions
-	 } mcp-answer ; internal
+
+  id
+  { :supportedVersions [ mcp-protocol-version ]
+    :capabilities { :tools { } }
+    :instructions mcp-instructions
+  } mcp-answer ; internal
 
 \ the legacy handshake: the client's revision when it is a legacy one, else the
 \ newest legacy one; every later request on this connection is legacy-era
 : mcp-initialize ( id params -- )
   | id params ^mcp-legacy |
+
   params :protocolVersion "" @or to requested
   mcp-legacy-versions requested in? if requested else mcp-legacy-versions first then to version
   true to mcp-legacy
-  id { :protocolVersion version
-	   :capabilities { :tools { } }
-	   :serverInfo { :name "telic" :version telic-version }
-	   :instructions mcp-instructions
-	 } mcp-answer ; internal
+  id
+  { :protocolVersion version
+    :capabilities { :tools { } }
+    :serverInfo
+      { :name "telic"
+        :version telic-version
+      }
+    :instructions mcp-instructions
+  } mcp-answer ; internal
 
 \ dispatch one request; a notification, having no :id, is answered with nothing, and a ping without _meta, which a legacy client may send before initialize, is answered in either era
 : mcp-handle ( request -- )
   | request |
-  request :method @ to method
+
   request :id has? not if exit then
+
+  request :method @ to method
   request :id @ to id
   request :params { } @or to params
 
@@ -444,6 +511,7 @@ false to mcp-legacy
 \ parse one request line and dispatch it; malformed JSON answers a parse error
 : mcp-accept ( line -- )
   | line |
+
   ( line json>frame mcp-handle )
   ( drop null -32700 "Parse error" mcp-fail )
   try-catch ; internal
@@ -463,23 +531,24 @@ false to mcp-legacy
   mcp-busy-sessions ( @expiry ) map to deadlines
   deadlines size 0 = if -1 exit then
 
-  deadlines deadlines 0 @i ' min2 reduce now - to remaining
+  deadlines dup 0 @i ' min2 reduce now - to remaining
   remaining 0 max2 ; internal
 
 \ stop every session whose call has overrun
 : mcp-expire-overdue ( -- )
-  mcp-busy-sessions
-	( dup @expiry now <= if mcp-expire else drop then ) each ; internal
+  mcp-busy-sessions ( dup @expiry now <= if mcp-expire else drop then ) each ; internal
 
 \ drain whichever session owns this stream
 : mcp-drain-stream ( source -- )
   | source |
-  mcp-sessions values ( state | state@child :out @ source = ) find-first to owner
+
+  mcp-sessions values ( @child@out source = ) find-first to owner
   owner null? not if owner mcp-drain then ; internal
 
 \ close every live session and reap its child
 : mcp-close-sessions ( -- )
   | ^mcp-sessions |
+
   mcp-sessions values ( :child @ end-process ) each
   { } to mcp-sessions ; internal
 
@@ -502,8 +571,7 @@ false to mcp-legacy
 		pieces size 1- to n-complete
 		pieces n-complete @i to pending
 
-		pieces n-complete take
-		  ( dup byte-size 0 > if mcp-accept else drop then ) each
+		pieces n-complete take ( dup byte-size 0 > if mcp-accept else drop then ) each
 	  then
 	then
 

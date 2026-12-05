@@ -3,21 +3,30 @@
 "claude-opus-4-8" to claude-model
 65536 to claude-max-tokens
 
+\ a user turn of a conversation
 : user-message ( content -- message )
 	| content |
-	{ :role "user" :content content } ;
 
+	{ :role "user"
+	  :content content
+	} ;
+
+\ an assistant turn of a conversation
 : assistant-message ( content -- message )
 	| content |
-	{ :role "assistant" :content content } ;
 
-: request-body ( prompt -- json )
-  | messages |
-  {	:model claude-model
-	:max_tokens claude-max-tokens
-	:messages messages
-  }
-  frame>json ;
+	{ :role "assistant"
+	  :content content
+	} ;
+
+\ the JSON request body for a conversation at the current model
+: request-body ( messages -- json )
+	| messages |
+
+	{ :model claude-model
+	  :max_tokens claude-max-tokens
+	  :messages messages
+	} frame>json ;
 
 \ the API headers; the key comes from the environment
 : claude-headers ( -- headers )
@@ -28,6 +37,7 @@
 \ POST one request to the API; http-request's { :status :body }
 : call-once ( messages -- response )
 	| messages |
+
 	"POST"
 	"https://api.anthropic.com/v1/messages"
 	claude-headers
@@ -55,6 +65,7 @@
 		then
 	then ;
 
+\ one call's text; a failed call throws its error body
 : try-call ( messages -- answer )
 	call-once dup response-ok? if
 		extract-response
@@ -62,8 +73,10 @@
 		extract-response throw
 	then ;
 
+\ one call's text, retried up to three attempts before the last failure is rethrown
 : elicit-with-retries ( messages -- answer )
 	| messages |
+
 	3 to attempts
 	begin
 		messages ' try-call curry catch
@@ -74,56 +87,57 @@
 	again ;
 
 \ prompts: array of user-message strings
-: run-cot ( prompts -- answer ) 
+: run-cot ( prompts -- answer )
 	| prompts |
-	[ ] to history
-	prompts size to n-prompts
-	0 to i
 
-	begin i n-prompts < while
-		prompts i @i to prompt
-		history [ prompt user-message ] + to history
+	[ ] to history
+	0 prompts size 1 do k
+		prompts k @i to prompt
+		history prompt user-message add-last! drop
 		history elicit-with-retries to answer
-		history [ answer assistant-message ] + to history
-		++ i
-	repeat
+		history answer assistant-message add-last! drop
+	loop
 	answer ;
 
 \ conversations: array of prompt-arrays; run in parallel, failed ones yield null
 : run-cots ( conversations -- answers )
-	(
-		' run-cot
-		( drop null )
-		try-catch
-	)
-	pmap ;
+	( ' run-cot ( drop null ) try-catch ) pmap ;
 
 \ ---- the cost of a cot, as a currency quantity ----
 \ The API returns token usage, not a price, and rates are per model. Rates are
 \ in cents per token (¢ is the money base unit; a call is a fraction of a
 \ cent). Set to your plan; e.g. $75 / Mtoken output = 0.0075 ¢/token.
-{ :claude-opus-4-8 { :input 0.0015 :output 0.0075 }
-  :claude-sonnet-5 { :input 0.0003 :output 0.0015 }
-  :claude-haiku-4-5-20251001 { :input 0.00008 :output 0.0004 }
+{ :claude-opus-4-8
+    { :input 0.0015
+      :output 0.0075
+    }
+  :claude-sonnet-5
+    { :input 0.0003
+      :output 0.0015
+    }
+  :claude-haiku-4-5-20251001
+    { :input 0.00008
+      :output 0.0004
+    }
 } to claude-prices
 
 \ the { :input :output } rate frame for a model string
 : model-price ( model -- price )
-  | model |
-  model string>symbol to sym
-  claude-prices sym has? not if "no price for model: " model + throw then
-  claude-prices sym @ ;
+	| model |
+
+	model string>symbol to sym
+	claude-prices sym has? not if "no price for model: " model + throw then
+	claude-prices sym @ ;
 
 \ actual cost of one call, from its usage and model
 : response-cost ( response -- $ )
-  :body @ json>frame to body
-  body :usage has? not if 0 $ exit then
-  body :usage @ to usage
-  body :model @ model-price to price
-  usage :input_tokens @ price :input @ *
-  usage :output_tokens @ price :output @ * + ¢ ;
+	:body @ json>frame to body
+	body :usage has? not if 0 $ exit then
+	body :usage @ to usage
+	body :model @ model-price to price
+	usage :input_tokens @ price :input @ *
+	usage :output_tokens @ price :output @ * + ¢ ;
 
 \ worst-case output cost of one call at the current model
 : cot-cost-ceiling ( -- $ )
-  claude-max-tokens claude-model model-price :output @ * ¢ ;
-
+	claude-max-tokens claude-model model-price :output @ * ¢ ;

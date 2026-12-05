@@ -14,16 +14,34 @@ variable current-figure
 
 10 codepoint>char constant nl
 
-{ :margin 40 :ticks 5 :tick-format "{0:g}" :font-size 11 :canvas-fill "white" :ink "black"
-  :stroke "black" :fill "none" :stroke-width 1 :text-anchor "start"
-  :point-fill "steelblue" :point-stroke "none" :point-radius 3
-  :series-stroke "steelblue" :series-width 2
-  :line-stroke "crimson" :line-width 2
-  :bar-fill "steelblue" :bar-stroke "white"
-  :box-stroke "black" :axis-stroke "gray"
-  :panel-fill "gainsboro" :grid-stroke "white" :grid-width 1 :grid-width-minor 0.5 }
-to aes
+{ :margin 40
+  :ticks 5
+  :tick-format "{0:g}"
+  :font-size 11
+  :canvas-fill "white"
+  :ink "black"
+  :stroke "black"
+  :fill "none"
+  :stroke-width 1
+  :text-anchor "start"
+  :point-fill "steelblue"
+  :point-stroke "none"
+  :point-radius 3
+  :series-stroke "steelblue"
+  :series-width 2
+  :line-stroke "crimson"
+  :line-width 2
+  :bar-fill "steelblue"
+  :bar-stroke "white"
+  :box-stroke "black"
+  :axis-stroke "gray"
+  :panel-fill "gainsboro"
+  :grid-stroke "white"
+  :grid-width 1
+  :grid-width-minor 0.5
+} to aes
 
+\ merge a frame of style keys into the global aes defaults
 : aes! ( fr -- )
 	^aes |
 	aes swap merge to aes ;
@@ -31,7 +49,12 @@ to aes
 \ starts a new figure: canvas size, empty mark list, defaults to aes
 : figure ( width height -- )
 	| width height ^current-figure |
-	aes { :width width :height height :parts [ ] } merge to current-figure ;
+
+	aes
+	{ :width width
+	  :height height
+	  :parts [ ]
+	} merge to current-figure ;
 
 \ set a property of the current figure: any aes key, or a domain bound
 : figure! ( val sym -- ) current-figure -rot ! drop ;
@@ -51,6 +74,7 @@ to aes
 \ expand a range by 5% each side; degenerate span -> +/- 1
 : pad-range ( low high -- low' high' )
 	| low high |
+
 	high low - to span
 	span 0= if low 1 - high 1 + exit then
 	low span 0.05 * - high span 0.05 * + ; internal
@@ -65,20 +89,23 @@ to aes
 	ratio 7.5 < if power-of-ten 5 * exit then
 	power-of-ten 10 * ; internal
 
+\ a line mark between two points, each axis in data or pixel space
 : line-mark ( x1 y1 x2 y2 stroke width xspace yspace -- )
 	| x1 y1 x2 y2 stroke width xspace yspace |
+
 	{ :kind :line
 	  :xs x1 x2 2 array vector
 	  :ys y1 y2 2 array vector
 	  :stroke stroke
 	  :stroke-width width
 	  :x-space xspace
-	  :y-space yspace }
-	add-mark ; internal
+	  :y-space yspace
+	} add-mark ; internal
 
 \ rectangle opposite corners
 : rect-mark ( x1 y1 x2 y2 fill stroke width xspace yspace -- )
 	| x1 y1 x2 y2 fill stroke width xspace yspace |
+
 	{ :kind :rect
 	  :xs x1 x2 2 array vector
 	  :ys y1 y2 2 array vector
@@ -86,12 +113,13 @@ to aes
 	  :stroke stroke
 	  :stroke-width width
 	  :x-space xspace
-	  :y-space yspace }
-	add-mark ; internal
+	  :y-space yspace
+	} add-mark ; internal
 
 \ radius is always pixels
 : circle-mark ( cx cy radius fill stroke xspace yspace -- )
 	| cx cy radius fill stroke xspace yspace |
+
 	{ :kind :circle
 	  :xs cx 1 array vector
 	  :ys cy 1 array vector
@@ -99,11 +127,13 @@ to aes
 	  :fill fill
 	  :stroke stroke
 	  :x-space xspace
-	  :y-space yspace }
-	add-mark ; internal
+	  :y-space yspace
+	} add-mark ; internal
 
+\ a text mark at a point, its label XML-escaped, in the current font size
 : text-mark ( x y label anchor xspace yspace -- )
 	| x y label anchor xspace yspace |
+
 	{ :kind :text
 	  :xs x 1 array vector
 	  :ys y 1 array vector
@@ -111,20 +141,21 @@ to aes
 	  :anchor anchor
 	  :font-size :font-size figure@
 	  :x-space xspace
-	  :y-space yspace }
-	add-mark ; internal
+	  :y-space yspace
+	} add-mark ; internal
 
 \ pixel-space text rotated 90° counterclockwise about its anchor
 : rotated-text-mark ( x y label -- )
 	| x y label |
+
 	{ :kind :rotated-text
 	  :xs x 1 array vector
 	  :ys y 1 array vector
 	  :label label "{0}" format xml-escape
 	  :font-size :font-size figure@
 	  :x-space :pixel
-	  :y-space :pixel }
-	add-mark ; internal
+	  :y-space :pixel
+	} add-mark ; internal
 
 \ line segment, current stroke
 : svg-line ( x1 y1 x2 y2 -- ) :stroke figure@ :stroke-width figure@ :pixel :pixel line-mark ;
@@ -132,6 +163,7 @@ to aes
 \ rectangle, current stroke and fill
 : svg-rect ( x y w h -- )
 	| x y w h |
+
 	x y x w + y h +
 	:fill figure@ :stroke figure@ :stroke-width figure@ :pixel :pixel rect-mark ;
 
@@ -163,6 +195,7 @@ to aes
 \ pin the domain to the padded extents of two vectors
 : data-domain ( xs ys -- )
 	| xs ys |
+
 	xs as-column drop-nans
 	dup dim * 0= if "data-domain: no finite x values" throw then
 	dup min swap max pad-range :xmax figure! :xmin figure!
@@ -171,20 +204,22 @@ to aes
 	dup dim * 0= if "data-domain: no finite y values" throw then
 	dup min swap max pad-range :ymax figure! :ymin figure! ;
 
-: border-mark ( -- ) 
+\ the plot-area border directive, in the current :axis-stroke
+: border-mark ( -- )
 	{ :kind :border
-	  :stroke :axis-stroke figure@ }
-	add-mark ; internal
+	  :stroke :axis-stroke figure@
+	} add-mark ; internal
 
 \ tick directive (:x-ticks or :y-ticks): count and style now, layout at render
 : ticks-mark ( kind -- )
 	| kind |
+
 	{ :kind kind
 	  :ticks :ticks figure@
 	  :stroke :axis-stroke figure@
 	  :tick-format :tick-format figure@
-	  :font-size :font-size figure@ }
-	add-mark ; internal
+	  :font-size :font-size figure@
+	} add-mark ; internal
 
 \ plot-area border and labeled ticks, laid out at render time
 : axes ( -- )
@@ -195,18 +230,19 @@ to aes
 \ the plot-area ground rectangle, current :panel-fill
 : panel-mark ( -- )
 	{ :kind :panel
-	  :fill :panel-fill figure@ }
-	add-mark ; internal
+	  :fill :panel-fill figure@
+	} add-mark ; internal
 
 \ grid directive (:x-grid or :y-grid): style now, layout at render
 : grid-mark ( kind -- )
 	| kind |
+
 	{ :kind kind
 	  :ticks :ticks figure@
 	  :stroke :grid-stroke figure@
 	  :stroke-width :grid-width figure@
-	  :stroke-width-minor :grid-width-minor figure@ }
-	add-mark ; internal
+	  :stroke-width-minor :grid-width-minor figure@
+	} add-mark ; internal
 
 \ axes' themed twin: a filled ground with gridlines as negative space at
 \ the tick steps, labeled ticks, no border; call first so data draws on top
@@ -234,6 +270,7 @@ to aes
 \ labels and colors are equal-length parallel arrays
 : legend ( labels colors -- )
 	| labels colors |
+
 	labels size to n-labels
 	colors size n-labels = not if
 		colors size n-labels
@@ -249,30 +286,30 @@ to aes
 	:width figure@ :margin figure@ - strip-width - to legend-x
 	:margin figure@ to top
 
-	0 to i
-	begin i n-labels < while
+	0 n-labels 1 do i
 		top i pitch * + to row-y
 		legend-x row-y legend-x swatch + row-y swatch +
 		colors i @i "none" 0 :pixel :pixel rect-mark
 		legend-x swatch + 4 + row-y swatch 0.8 * + labels i @i "start" :pixel :pixel text-mark
-		f++ i
-	repeat ;
+	loop ;
 
 \ place category names along the y axis at positions 1..n (right-anchored, just
 \ left of the axis) in place of numeric y-ticks; pins the y domain to [0.5, n+0.5]
 : y-categories ( labels -- )
 	| labels |
+
 	labels size to n-cats
 	0.5 :ymin figure! n-cats 0.5 + :ymax figure!
 	true :y-categorical figure!
 	:margin figure@ 8 - to pixel-x
-	( i |
-		pixel-x i 1 + labels i @i "end" :pixel :data text-mark )
-	n-cats i-times ;
+	0 n-cats 1 do i
+		pixel-x i 1 + labels i @i "end" :pixel :data text-mark
+	loop ;
 
 \ scatter markers; aes keys :point-fill :point-stroke :point-radius
 : scatter ( xs ys -- )
 	| xs ys |
+
 	xs as-column to xs
 	ys as-column to ys
 	xs num-elements ys num-elements 2dup = not if
@@ -286,13 +323,14 @@ to aes
 	  :fill :point-fill figure@
 	  :stroke :point-stroke figure@
 	  :x-space :data
-	  :y-space :data }
-	add-mark ;
+	  :y-space :data
+	} add-mark ;
 
 \ connected line through the points in order, split at NaN gaps;
 \ aes keys :series-stroke :series-width
 : series ( xs ys -- )
 	| xs ys |
+
 	xs as-column to xs
 	ys as-column to ys
 	xs num-elements ys num-elements 2dup = not if
@@ -305,13 +343,14 @@ to aes
 	  :stroke :series-stroke figure@
 	  :stroke-width :series-width figure@
 	  :x-space :data
-	  :y-space :data }
-	add-mark ;
+	  :y-space :data
+	} add-mark ;
 
 \ a horizontal segment from each low to its high at the y position,
 \ one 2-point series per interval; equal-length inputs; aes keys :series-stroke :series-width
 : intervals ( lows highs positions -- )
 	| lows highs positions |
+
 	lows as-column to lows
 	highs as-column to highs
 	positions as-column to positions
@@ -321,43 +360,46 @@ to aes
 		"intervals: expected equal-length lows, highs, positions; got {2}, {1}, {0}" format throw
 	then
 
-	( i |
+	0 n 1 do i
 		lows i @e highs i @e 2 array vector
 		positions i @e dup 2 array vector
-		series )
-	n i-times ;
+		series
+	loop ;
 
 \ the line y = slope*x + intercept, clipped to the domain
 \ at render time; aes keys :line-stroke :line-width
 : abline ( slope intercept -- )
 	| slope intercept |
+
 	{ :kind :abline
 	  :slope slope
 	  :intercept intercept
 	  :stroke :line-stroke figure@
-	  :stroke-width :line-width figure@ }
-	add-mark ;
+	  :stroke-width :line-width figure@
+	} add-mark ;
 
 \ draw a histogram-table as bars; pins the domain (override
 \ with figure! after); aes keys :bar-fill :bar-stroke
 : histogram ( data n-bins -- )
 	| data n-bins |
+
 	data n-bins histogram-table to table
 	table :counts @ to counts
 	table :low @ to low
 	table :bin-width @ to bin-width
 	low :xmin figure! low n-bins bin-width * + :xmax figure!
 	0 :ymin figure! counts max :ymax figure!
-	( i |
+	0 n-bins 1 do i
 		low i bin-width * + to bar-left
 		bar-left 0 bar-left bin-width + counts i @e
-		:bar-fill figure@ :bar-stroke figure@ 1 :data :data rect-mark )
-	n-bins i-times ;
+		:bar-fill figure@ :bar-stroke figure@ 1 :data :data rect-mark
+	loop ;
 
 \ Tukey box: whiskers to the most extreme points
 \ within 1.5·IQR of the quartiles, points beyond drawn as outlier circles
 : box-at ( data center-x half-width -- )
 	| data center-x half-width |
+
 	data as-column drop-nans to data
 	data num-elements 0= if "boxplot: no finite values" throw then
 	data 0.25 quantile to q1
@@ -366,8 +408,8 @@ to aes
 	q3 q1 - 1.5 * to reach
 	q1 reach - to fence-low
 	q3 reach + to fence-high
-	data data fence-low < data fence-high > + 0 eq where select-rows to within
-	data data fence-low < data fence-high > + where select-rows to outliers
+	data dup fence-low < data fence-high > + 0 eq where select-rows to within
+	data dup fence-low < data fence-high > + where select-rows to outliers
 	:box-stroke figure@ to box-stroke
 	center-x half-width - q1 center-x half-width + q3
 	"none" box-stroke 1 :data :data rect-mark
@@ -382,13 +424,14 @@ to aes
 		  :fill "none"
 		  :stroke box-stroke
 		  :x-space :data
-		  :y-space :data }
-		add-mark
+		  :y-space :data
+		} add-mark
 	then ; internal
 
 \ one boxplot centered in the figure; pins the domain; aes key :box-stroke
 : boxplot ( data -- )
 	| data |
+
 	0 :xmin figure! 1 :xmax figure!
 	data as-column drop-nans
 	dup num-elements 0= if "boxplot: no finite values" throw then
@@ -399,6 +442,7 @@ to aes
 \ labels is a parallel array of category strings; pins the domain
 : boxplots ( arrays labels -- )
 	| arrays labels |
+
 	arrays size to n-boxes
 	labels size n-boxes = not if
 		labels size n-boxes
@@ -406,26 +450,25 @@ to aes
 	then
 	n-boxes 0= if "boxplots: no arrays" throw then
 	arrays 0 @i as-column drop-nans dup min swap max to high to low
-	1 to i
-	begin i n-boxes < while
+	1 n-boxes 1 do i
 		arrays i @i as-column drop-nans to data
 		data min to bound bound low < if bound to low then
 		data max to bound bound high > if bound to high then
-		f++ i
-	repeat
+	loop
 	0.5 :xmin figure! n-boxes 0.5 + :xmax figure!
 	low high pad-range :ymax figure! :ymin figure!
 	:height figure@ :margin figure@ - 16 + to label-y
-	( i |
+	0 n-boxes 1 do i
 		arrays i @i i 1 + 0.3 box-at
-		i 1 + label-y labels i @i "middle" :data :pixel text-mark )
-	n-boxes i-times ;
+		i 1 + label-y labels i @i "middle" :data :pixel text-mark
+	loop ;
 
 \ vertical bars on a categorical x axis, one per height, from the
 \ y=0 baseline; labels is a parallel array of category strings; pins the domain; aes
 \ keys :bar-fill :bar-stroke
 : barchart ( heights labels -- )
 	| heights labels |
+
 	heights as-column to heights
 	heights num-elements to n-bars
 	labels size n-bars = not if
@@ -445,13 +488,11 @@ to aes
 	:bar-stroke figure@ to bar-stroke
 	:height figure@ :margin figure@ - 16 + to label-y
 
-	0 to i
-	begin i n-bars < while
+	0 n-bars 1 do i
 		i 1 + half-width - 0 i 1 + half-width + heights i @e
 		bar-fill bar-stroke 1 :data :data rect-mark
 		i 1 + label-y labels i @i "middle" :data :pixel text-mark
-		f++ i
-	repeat ;
+	loop ;
 
 \ frequency bars: one per distinct value, height = occurrences, most frequent
 \ first (count's order); labels are the values rendered as strings; aes keys :bar-fill :bar-stroke
@@ -467,6 +508,7 @@ to aes
 \ pins the domain; aes key :bar-stroke
 : stacked-barchart ( matrix labels colors -- )
 	| matrix labels colors |
+
 	matrix dim to n-series to n-cats
 	labels size n-cats = not if
 		labels size n-cats
@@ -485,29 +527,26 @@ to aes
 	0.5 :xmin figure! n-cats 0.5 + :xmax figure!
 	true :x-categorical figure!
 
-	0 to i
-	begin i n-cats < while
+	0 n-cats 1 do i
 		i 1 + to center-x
 		matrix i @i cumulative-sum to tops
 		0 to bottom
-		0 to j
-		begin j n-series < while
+		0 n-series 1 do j
 			tops j @e to top
 			center-x half-width - bottom center-x half-width + top
 			colors j @i bar-stroke 1 :data :data rect-mark
 			top to bottom
-			f++ j
-		repeat
+		loop
 		bottom max-total max2 to max-total
 		center-x label-y labels i @i "middle" :data :pixel text-mark
-		f++ i
-	repeat
+	loop
 
 	0 :ymin figure! max-total 1.05 * :ymax figure! ;
 
 \ one axis of a mark, mapped
 : mark-pixels ( mark coords-key space-key scale-key offset-key -- pixels )
 	| mark coords-key space-key scale-key offset-key |
+
 	mark coords-key @
 	mark space-key @ :data = if
 		:domain figure@ scale-key @ *
@@ -531,10 +570,10 @@ to aes
 \ extent of the data-space marks; 0 1 when none
 : extent-of ( coords-key space-key -- low high )
 	| coords-key space-key |
+
 	:parts figure@ to parts
 	null to low
-	0 to i
-	begin i parts size < while
+	0 parts size 1 do i
 		parts i @i to mark
 		mark space-key :null @or :data = if
 			mark coords-key @ drop-nans to coords
@@ -548,8 +587,7 @@ to aes
 				then
 			then
 		then
-		f++ i
-	repeat
+	loop
 	low null = if 0 1 else low high then ; internal
 
 \ the x bounds: pinned if set, else padded extents
@@ -582,8 +620,8 @@ to aes
 	  :xmin x-low
 	  :xmax x-high
 	  :ymin y-low
-	  :ymax y-high }
-	:domain figure! ; internal
+	  :ymax y-high
+	} :domain figure! ; internal
 
 \ one <circle> element
 : circle-element ( center-x center-y radius fill stroke -- svg )
@@ -619,27 +657,27 @@ to aes
 \ circles for every finite point; skipped points leave no trace
 : render-points ( mark -- svg )
 	| mark |
+
 	mark pixels-xs to xs
 	mark pixels-ys to ys
 	[ ] to elements
 	xs num-elements to n-points
 
-	0 to i
-	begin i n-points < while
+	0 n-points 1 do i
 		xs i @e to x
 		ys i @e to y
 		x nan? y nan? or not if
-			elements 
+			elements
 			x y mark :radius @ mark :fill @ mark :stroke @ circle-element
 			add-last! drop
 		then
-		f++ i
-	repeat
+	loop
 	elements nl join ; internal
 
 \ a line between the mark's two points; "" when either is NaN
 : render-line ( mark -- svg )
 	| mark |
+
 	mark pixels-xs to xs
 	mark pixels-ys to ys
 	xs 0 @e to x1
@@ -652,6 +690,7 @@ to aes
 \ a rectangle from the mark's opposite corners, any orientation
 : render-rect ( mark -- svg )
 	| mark |
+
 	mark pixels-xs to xs
 	mark pixels-ys to ys
 	xs 0 @e to x1
@@ -667,6 +706,7 @@ to aes
 \ a single circle
 : render-circle ( mark -- svg )
 	| mark |
+
 	mark pixels-xs 0 @e to x
 	mark pixels-ys 0 @e to y
 	x nan? y nan? or if "" exit then
@@ -675,6 +715,7 @@ to aes
 \ append run as one polyline element when it has 2+ points
 : polyline-run ( segments run mark -- )
 	| segments run mark |
+
 	run size 1 > if
 		segments
 		run " " join mark :stroke @ mark :stroke-width @ polyline-element
@@ -684,13 +725,13 @@ to aes
 \ polyline through the points; a NaN point starts a new segment
 : render-polyline ( mark -- svg )
 	| mark |
+
 	mark pixels-xs to xs
 	mark pixels-ys to ys
 	[ ] to current-run
 	[ ] to segments
 	xs num-elements to n-points
-	0 to i
-	begin i n-points < while
+	0 n-points 1 do i
 		xs i @e to x
 		ys i @e to y
 		x nan? y nan? or if
@@ -699,14 +740,14 @@ to aes
 		else
 			current-run x y "{1},{0}" format add-last! drop
 		then
-		f++ i
-	repeat
+	loop
 	segments current-run mark polyline-run
 	segments nl join ; internal
 
 \ anchored text at the mark's point
 : render-text ( mark -- svg )
 	| mark |
+
 	mark pixels-xs 0 @e to x
 	mark pixels-ys 0 @e to y
 	x nan? y nan? or if "" exit then
@@ -715,6 +756,7 @@ to aes
 \ rotated text at the mark's point
 : render-rotated-text ( mark -- svg )
 	| mark |
+
 	mark pixels-xs 0 @e to x
 	mark pixels-ys 0 @e to y
 	x nan? y nan? or if "" exit then
@@ -723,6 +765,7 @@ to aes
 \ clip y = slope*x + intercept to the domain, then map the endpoints
 : render-abline ( mark -- svg )
 	| mark |
+
 	mark :slope @ to slope
 	mark :intercept @ to intercept
 	slope nan? intercept nan? or if "" exit then
@@ -750,6 +793,7 @@ to aes
 \ the plot-area border from the margin
 : render-border ( mark -- svg )
 	| mark |
+
 	:margin figure@ to margin
 	margin margin
 	plot-width
@@ -759,6 +803,7 @@ to aes
 \ the plot-area ground
 : render-panel ( mark -- svg )
 	| mark |
+
 	:margin figure@ to margin
 	margin margin
 	plot-width
@@ -768,6 +813,7 @@ to aes
 \ vertical gridlines: thin minors at the half-step midpoints, then major lines at round x steps
 : render-x-grid ( mark -- svg )
 	| mark |
+
 	:domain figure@ :xmin @ to low
 	:domain figure@ :xmax @ to high
 	high low - mark :ticks @ nice-step to step
@@ -775,15 +821,15 @@ to aes
 	:margin figure@ to top
 	:height figure@ :margin figure@ - to bottom
 	[ ] to elements
-	low step / round-up step * half - to mv
-	begin mv high step 1e-9 * + > not while
-		mv low step 1e-9 * - < not if
-			mv x>pixel to pixel-x
+	low step / round-up step * half - to minor-value
+	begin minor-value high step 1e-9 * + > not while
+		minor-value low step 1e-9 * - < not if
+			minor-value x>pixel to pixel-x
 			elements
 			pixel-x top pixel-x bottom mark :stroke @ mark :stroke-width-minor @ line-element
 			add-last! drop
 		then
-		mv step + to mv
+		minor-value step + to minor-value
 	repeat
 	low step / round-up step * to v
 	begin v high step 1e-9 * + > not while
@@ -798,6 +844,7 @@ to aes
 \ horizontal gridlines: thin minors at the half-step midpoints, then major lines at round y steps
 : render-y-grid ( mark -- svg )
 	| mark |
+
 	:domain figure@ :ymin @ to low
 	:domain figure@ :ymax @ to high
 	high low - mark :ticks @ nice-step to step
@@ -805,15 +852,15 @@ to aes
 	:margin figure@ to left
 	plot-right to right
 	[ ] to elements
-	low step / round-up step * half - to mv
-	begin mv high step 1e-9 * + > not while
-		mv low step 1e-9 * - < not if
-			mv y>pixel to pixel-y
+	low step / round-up step * half - to minor-value
+	begin minor-value high step 1e-9 * + > not while
+		minor-value low step 1e-9 * - < not if
+			minor-value y>pixel to pixel-y
 			elements
 			left pixel-y right pixel-y mark :stroke @ mark :stroke-width-minor @ line-element
 			add-last! drop
 		then
-		mv step + to mv
+		minor-value step + to minor-value
 	repeat
 	low step / round-up step * to v
 	begin v high step 1e-9 * + > not while
@@ -828,6 +875,7 @@ to aes
 \ bottom-edge ticks at round multiples inside the resolved domain
 : render-x-ticks ( mark -- svg )
 	| mark |
+
 	current-figure :x-categorical false @or if "" exit then
 	:domain figure@ :xmin @ to low
 	:domain figure@ :xmax @ to high
@@ -850,6 +898,7 @@ to aes
 \ left-edge ticks at round multiples inside the resolved domain
 : render-y-ticks ( mark -- svg )
 	| mark |
+
 	current-figure :y-categorical false @or if "" exit then
 	:domain figure@ :ymin @ to low
 	:domain figure@ :ymax @ to high
@@ -872,6 +921,7 @@ to aes
 \ render one mark by kind
 : render-mark ( mark -- svg )
 	| mark |
+
 	mark :kind @ to kind
 	kind :points = if mark render-points exit then
 	kind :line = if mark render-line exit then
@@ -953,11 +1003,12 @@ probeNext();setInterval(probeNext,500);
 : save-figure ( name -- )
 	"images-" swap + to dir
 	[ "mkdir" "-p" dir ] run-result drop
-	figure>svg dir dir next-svg-index "{1}/{0}.svg" format write-file ;
+	figure>svg dir dup next-svg-index "{1}/{0}.svg" format write-file ;
 
 \ path to the carousel viewer page for images-<name>/, writing it if absent
 : viewer-page ( name -- html )
 	| name |
+
 	"images-" name + to dir
 	dir "/index.html" + to html
 	html file-exists? not if
@@ -971,6 +1022,7 @@ probeNext();setInterval(probeNext,500);
 \ and further save-figure calls append versions the open viewer picks up
 : show-figure ( name -- )
 	| name |
+
 	name save-figure
 	name viewer-page open-app-window ;
 
@@ -984,6 +1036,7 @@ probeNext();setInterval(probeNext,500);
 \ complete scatter plot
 : scatter-plot ( xs ys -- svg )
 	| xs ys |
+
 	640 480 figure
 	axes
 	xs ys scatter
@@ -992,6 +1045,7 @@ probeNext();setInterval(probeNext,500);
 \ complete line plot of ys against xs
 : series-plot ( xs ys -- svg )
 	| xs ys |
+
 	640 480 figure
 	axes
 	xs ys series
@@ -1000,6 +1054,7 @@ probeNext();setInterval(probeNext,500);
 \ complete histogram
 : histogram-plot ( data n-bins -- svg )
 	| data n-bins |
+
 	640 480 figure
 	data n-bins histogram
 	axes
@@ -1008,6 +1063,7 @@ probeNext();setInterval(probeNext,500);
 \ complete single boxplot
 : boxplot-plot ( data -- svg )
 	| data |
+
 	640 480 figure
 	data boxplot
 	border-mark :y-ticks ticks-mark
@@ -1016,6 +1072,7 @@ probeNext();setInterval(probeNext,500);
 \ complete side-by-side boxplots
 : boxplots-plot ( arrays labels -- svg )
 	| arrays labels |
+
 	640 480 figure
 	arrays labels boxplots
 	border-mark :y-ticks ticks-mark
@@ -1024,6 +1081,7 @@ probeNext();setInterval(probeNext,500);
 \ complete bar chart: border and y-ticks, no x-ticks
 : barchart-plot ( heights labels -- svg )
 	| heights labels |
+
 	640 480 figure
 	heights labels barchart
 	border-mark :y-ticks ticks-mark
@@ -1032,6 +1090,7 @@ probeNext();setInterval(probeNext,500);
 \ complete frequency bar chart from raw values
 : count-barchart-plot ( values -- svg )
 	| values |
+
 	640 480 figure
 	values count-barchart
 	border-mark :y-ticks ticks-mark

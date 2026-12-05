@@ -37,7 +37,12 @@
 \ the flip code (draw-bitmap) and (blit) take for a flip name
 : flip-code ( flip -- n )
 	| flip |
-	{ :none 0 :horizontal 1 :vertical 2 :both 3 } to codes
+
+	{ :none 0
+	  :horizontal 1
+	  :vertical 2
+	  :both 3
+	} to codes
 	codes flip has? not if
 		flip "expected a flip of :none, :horizontal, :vertical or :both; got :{0}" format throw
 	then
@@ -55,11 +60,12 @@
 \ a copy of bitmap mirrored by a flip code
 : flip-bitmap ( bitmap code -- bitmap )
 	| bitmap code |
-	bitmap bitmap dim blank-bitmap 0 0 1 code 1 (blit) ; internal
+	bitmap dup dim blank-bitmap 0 0 1 code 1 (blit) ; internal
 
 \ bitmap turned clockwise by a whole number of quarter turns, exactly
 : rotate-bitmap ( bitmap quarter-turns -- bitmap )
 	| bitmap quarter-turns |
+
 	quarter-turns dup truncate = not if
 		quarter-turns "expected a whole number of quarter turns; got {0}" format throw
 	then
@@ -73,6 +79,7 @@
 \ characters (as symbols) to colors, and unmapped characters are transparent
 : art>bitmap ( rows palette -- bitmap )
 	| rows palette |
+
 	0 to width
 	0 rows size 1 do row
 		rows row @i string>chars size width max2 to width
@@ -92,6 +99,7 @@
 \ the cells of a sprite sheet as bitmaps, in reading order
 : sheet>bitmaps ( sheet cell-width cell-height -- bitmaps )
 	| sheet cell-width cell-height |
+
 	sheet dim to n-sheet-columns to n-sheet-rows
 	[ ] to bitmaps
 	0 n-sheet-rows cell-height quotient 1 do cell-row
@@ -109,6 +117,7 @@
 \ the first frame of an image file as a bitmap, decoded through ffmpeg
 : read-bitmap ( path -- bitmap )
 	| path |
+
 	[ "ffprobe" "-v" "error" "-select_streams" "v:0" "-show_entries" "stream=width,height" "-of" "csv=p=0" path ]
 	run-result to probe
 	probe :status @ 0 = not if probe :err @ trim throw then
@@ -126,6 +135,7 @@
 \ write a bitmap as an image file through ffmpeg, the format chosen by the path's extension
 : write-bitmap ( bitmap path -- )
 	| bitmap path |
+
 	bitmap dim to width to height
 	bitmap dup nan? 4278190080 mesh dup 0 < 4278190080 mesh dup 4278190080 >= 4278190080 mesh
 	width height * 1 reshape to packed
@@ -135,8 +145,8 @@
 	packed 256 mod hstack
 	255 transparency - hstack
 	width height * 4 * 1 reshape byte-vector>string to pixels
-	width height "{1}x{0}" format to size
-	[ "ffmpeg" "-v" "error" "-y" "-f" "rawvideo" "-pix_fmt" "rgba" "-s" size "-i" "-" path ]
+	width height "{1}x{0}" format to frame-size
+	[ "ffmpeg" "-v" "error" "-y" "-f" "rawvideo" "-pix_fmt" "rgba" "-s" frame-size "-i" "-" path ]
 	start-process to process
 	pixels process write-in
 	process :in @ close
@@ -152,12 +162,14 @@
 \ the bitmap a sprite shows: the one floor(:frame) indexes in its playing animation
 : sprite-bitmap ( sprite -- bitmap )
 	| sprite |
+
 	sprite animation-bitmaps to bitmaps
 	bitmaps sprite :frame 0 @or truncate bitmaps size 1- min2 @i ;
 
 \ switch a sprite to the named animation from its first bitmap, unless that animation is already playing
 : play-animation ( sprite name -- )
 	| sprite name |
+
 	sprite :animations @ name has? not if
 		name "no animation :{0} in this sprite" format throw
 	then
@@ -174,6 +186,7 @@
 \ advance a sprite's :frame by amount seconds at :rate frames per second, looping or holding at the end
 : advance-sprite ( sprite amount -- )
 	| sprite amount |
+
 	sprite animation-bitmaps size to n-bitmaps
 	sprite :frame 0 @or amount sprite :rate 10 @or * + to position
 	sprite sprite-ending :hold = if
@@ -187,12 +200,14 @@
 \ true when a :hold animation has run past its last bitmap's time
 : animation-finished? ( sprite -- flag )
 	| sprite |
+
 	sprite sprite-ending :hold =
 	sprite :frame 0 @or sprite animation-bitmaps size >= and ;
 
 \ the operands (draw-bitmap) and (pixels-collide) take for a sprite
 : sprite-placement ( sprite -- bitmap x y scale flip opacity )
 	| sprite |
+
 	sprite sprite-bitmap to bitmap
 	sprite :scale 1 @or to scale
 	sprite :flip :none @or flip-code to flip
@@ -213,11 +228,12 @@
 : draw-sprite ( sprite -- ) sprite-placement (draw-bitmap) ;
 
 \ draw sprites in ascending :depth (default 0), equal depths in array order
-: draw-sprites ( sprites -- ) ( :depth 0 @or ) sort-by ( draw-sprite ) each ;
+: draw-sprites ( sprites -- ) ( :depth 0 @or ) sort-by ' draw-sprite each ;
 
 \ a sprite's screen rectangle: its :hitbox where set, else its bitmap's, after anchor, flip and scale
 : sprite-box ( sprite -- x y width height )
 	| sprite |
+
 	sprite sprite-placement drop to flip to scale to top to left to bitmap
 	bitmap dim to width to height
 	sprite :hitbox [ 0 0 width height ] @or to hitbox
@@ -235,6 +251,7 @@
 \ true when two sprites' boxes overlap
 : sprites-overlap? ( a b -- flag )
 	| a b |
+
 	a sprite-box to a-height to a-width to a-y to a-x
 	b sprite-box to b-height to b-width to b-y to b-x
 	a-x b-x b-width + < b-x a-x a-width + < and
@@ -247,6 +264,7 @@
 \ the sprites for which sprite other test answers true
 : colliding-sprites ( sprite sprites test -- hits )
 	| sprite sprites test |
+
 	[ ] to hits
 	0 sprites size 1 do k
 		sprites k @i to other

@@ -15,6 +15,7 @@
 \ vector when uniformly numeric (null -> NaN) or one-unit quantities
 : column-from-cells ( cells -- column )
 	| cells |
+
 	cells size 0= if
 		cells exit
 	then
@@ -26,8 +27,7 @@
 	cells ' quantity? all? if
 		cells ' unit-of map
 		array>set size 1= if
-			cells ' magnitude
-			map vector
+			cells ' magnitude map vector
 			cells 0 @i unit-of *
 			exit
 		then
@@ -96,6 +96,7 @@
 \ keeps its shape, a scalar answers a bare 1/0; a NaN or null element answers 0
 : in? ( members values -- mask/binary )
 	| members elements |
+
 	members set? not if members column>set to members then
 	elements dimensioned-matrix? if
 		elements column>array ( members swap member? ) map vector elements dim reshape exit
@@ -106,6 +107,7 @@
 \ row of the column names, columns in key order, cells through column>array
 : dataset>rows ( dataset -- rows )
 	| dataset |
+
 	dataset keys dup size 0= if drop [ ] exit then
 
 	( "{0}" format ) map 1 array
@@ -124,6 +126,7 @@
 \ quotation reaches them at depths 3 and 2
 : dataset-select-rows ( dataset indices -- dataset )
 	| dataset indices |
+
 	dataset keys to column-names
 
 	dataset indices column-names
@@ -132,6 +135,7 @@
 
 	column-names swap frame ; internal
 
+\ the rows of a dataset or matrix, or the elements of an array, named by the indices
 : select-rows ( dataset/matrix/arr indices -- same )
 	over frame? if dataset-select-rows exit then
 	(matrix-select-rows) execute ;
@@ -141,6 +145,7 @@
 \ rows from the first columns length, columns from key count
 : dataset-dim ( dataset -- rows columns ) 
 	| dataset |
+
 	dataset keys size to column-count
 	column-count 0= if 0 0 exit then
 	dataset dup keys 0 @i @ size column-count ; internal
@@ -180,15 +185,17 @@
 \ pred ( column-name column -- binary ), order preserved
 : filter-columns ( dataset pred -- dataset )
 	| dataset pred |
+
 	dataset keys ( key | key dataset key @ pred execute ) filter
 	dataset swap select-columns ;
 
 \ extend the last run when the value repeats, else start one
 : extend-run ( pairs value -- pairs )
 	| pairs value |
-	pairs pairs size 1- @i to last-pair
+
+	pairs dup size 1- @i to last-pair
 	last-pair 0 @i value = if
-		last-pair last-pair 1 @i 1+ 1 !i drop
+		last-pair dup 1 @i 1+ 1 !i drop
 	else
 		pairs [ value 1 ] add-last! drop
 	then
@@ -198,17 +205,18 @@
 \ the run being counted is the last pair, so the fold needs no state of its own
 : value-runs ( sorted -- pairs )
 	| sorted |
+
 	sorted size 0= if [ ] exit then
 
 	sorted 1 skip
 	[ sorted 0 @i 1 ] 1 array
 	' extend-run reduce ; internal
 
-\ column -- arr [ value [indices] ] per distinct value, in value order
 \ state is [ pairs offset permutation ]: the run's indices are
 \ the next run-length of the permutation, and the offset advances past them
 : take-run ( state run -- state )
 	| state run |
+
 	state 0 @i to pairs
 	state 1 @i to offset
 	state 2 @i to permutation
@@ -220,6 +228,7 @@
 
 	[ pairs offset length + permutation ] ; internal
 
+\ [ value [indices] ] per distinct value of the column, in value order
 : group-indices ( column -- pairs )
 	| column |
 
@@ -237,6 +246,7 @@
 \ each row as a frame keyed by column name
 : dataset-rows ( dataset -- rows )
 	| dataset |
+
 	dataset keys to column-names
 	column-names size 0= if [ ] exit then
 
@@ -262,7 +272,8 @@
 \ keep the rows whose filter satisfies xt ( row -- bool)
 : dataset-filter ( dataset xt -- dataset )
 	| dataset predicate |
-	dataset dataset-rows 
+
+	dataset dataset-rows
 	predicate map vector
 	where
 	dataset swap select-rows ; internal
@@ -278,6 +289,7 @@
 \ uniform-key row frames as a dataset, keys from row 0
 : frames>dataset ( rows -- dataset )
 	| rows |
+
 	rows size 0= if { } exit then
 
 	rows ' keys map array>set size 1= not if
@@ -327,6 +339,7 @@
 \ each distinct value of the named column to the rows holding it
 : dataset-group-by ( dataset sym -- frame )
 	| dataset column-name |
+
 	dataset column-name @ group-indices to pairs
 	pairs ( 0 @i group-key ) map
 	pairs ( 1 @i dataset swap select-rows ) map
@@ -349,6 +362,7 @@
 \ row i as a frame of scalars, one key per column
 : row-at ( dataset i -- fr )
 	| dataset i |
+
 	dataset n-rows to row-count
 	i 0 < i row-count >= or if
 		row-count i "row index {0} out of bounds for {1} rows" format throw
@@ -362,14 +376,14 @@
 \ read, mesh, store back — what update-at did, without a quotation reaching outward
 : replace-where! ( dataset pred replacement sym -- )
 	| dataset predicate replacement column-name |
-	dataset
-	dataset column-name @ dup predicate execute replacement mesh
-	column-name ! drop ;
 
+	dataset dup column-name @ dup predicate execute replacement mesh
+	column-name ! drop ;
 
 \ header + rendered cells; numeric columns align right
 : column-cells ( dataset key -- strings right? )
 	| dataset key |
+
 	dataset key column-type to column-kind
 	dataset key @ column>array
 	column-kind :datetime = if ' time>iso else ' render then map
@@ -379,6 +393,7 @@
 \ the leading columns first in the given order, then the remaining columns alphabetical by name; empty leading-columns orders all columns alphabetically
 : ordered-columns ( dataset leading-columns -- columns )
 	| dataset leading-columns |
+
 	leading-columns
 	dataset keys array>set leading-columns array>set difference set>array
 	( "{0}" format ) sort-by
@@ -398,6 +413,7 @@
 \ the dataset is parked below the key array, and the padded columns below the row loop
 : nhead ( dataset n leading-columns -- )
 	| dataset n leading-columns |
+
 	dataset keys size 0= if exit then
 	dataset n-rows n min2 to n
 	dataset n iota select-rows to dataset
@@ -405,10 +421,9 @@
 
 	dataset ordered ( 2 pick swap padded-column ) map nip to columns
 
-	columns
-	( over ( 2 pick @i ) map "  " join . cr drop )
-	n 1+ i-times
-	drop ;
+	0 n 1+ 1 do line-index
+		line-index columns ( 2 pick @i ) map nip "  " join . cr
+	loop ;
 
 \ print the first 10 rows as an aligned table
 : head ( dataset -- ) 10 [ ] nhead ;
@@ -416,12 +431,12 @@
 \ rows where the named column equals value
 : select-eq ( dataset sym value -- dataset )
 	| dataset column-name value |
-	dataset dataset column-name @ value eq where select-rows ;
+	dataset dup column-name @ value eq where select-rows ;
 
 \ rows where the named column differs from value
 : select-neq ( dataset sym value -- dataset )
 	| dataset column-name value |
-	dataset dataset column-name @ value neq where select-rows ;
+	dataset dup column-name @ value neq where select-rows ;
 
 \ the rows whose columns equal the pattern's ground
 \ values: each key of the pattern frame names a column, a value that is an
@@ -429,6 +444,7 @@
 \ (dereferenced) must equal the cell; an empty pattern keeps every row
 : query ( dataset pattern -- dataset )
 	| dataset pattern |
+
 	pattern keys
 	dataset n-rows 1 0-matrix 1 +
 	( mask column-name |
@@ -446,6 +462,7 @@
 \ every column
 : complete-rows ( dataset cols -- dataset )
 	| dataset column-names |
+
 	column-names symbol? if [ column-names ] to column-names then
 	column-names size 0= if dataset keys to column-names then
 	column-names ( dataset swap @ column>array nan? 0 eq ) map to present-masks
@@ -455,13 +472,14 @@
 \ rows sorted ascending by the named column
 : sort-rows ( dataset sym -- dataset )
 	| dataset column-name |
-	dataset dataset column-name @ argsort select-rows ;
+	dataset dup column-name @ argsort select-rows ;
 
 \ rows sorted descending by the named column, equal keys keeping dataset order
 \ argsort of the reversed column, each index remapped to rows-1-i, reversed:
 \ keys descend, ties keep dataset order, missing cells sort last
 : sort-rows-descending ( dataset sym -- dataset )
 	| dataset column-name |
+
 	dataset column-name @ column>array reverse argsort
 	dup size ( 1- swap - ) curry map
 	reverse
@@ -471,6 +489,7 @@
 \ tuples of a by-symbol array
 : dataset-group-indices ( dataset by -- pairs )
 	| dataset by |
+
 	by array? if
 		dataset by ( 2 pick swap @ column>array ) map nip transpose
 	else
@@ -484,10 +503,9 @@
 : split-by ( dataset by -- pairs )
 	| dataset by |
 
-	dataset by dataset-group-indices
-	( key-indices |
-	   key-indices spread to indices to key
-	   [ key dataset indices select-rows ]
+	dataset by dataset-group-indices ( key-indices |
+		key-indices spread to indices to key
+		[ key dataset indices select-rows ]
 	) map ;
 
 \ split-apply-combine: for each distinct value of
@@ -498,19 +516,17 @@
 : aggregate ( dataset by xt -- dataset )
 	| dataset by xt |
 
-	dataset by split-by
-	( key-group |
-	   key-group spread xt execute to row
-	   by array? if
-		   0 by size 1 do position
-			   row over position @i by position @i ! drop
-		   loop
-		   drop row
-	   else
-		   row swap by !
-	   then
-	) map
-	frames>dataset ;
+	dataset by split-by ( key-group |
+		key-group spread xt execute to row
+		by array? if
+			0 by size 1 do position
+				row over position @i by position @i ! drop
+			loop
+			drop row
+		else
+			row swap by !
+		then
+	) map frames>dataset ;
 
 \ grouped transform: for each group of the by column
 \ (or by-symbol array) xt ( group-dataset -- column/scalar ) answers one value
@@ -518,9 +534,9 @@
 \ their rows and the assembled n-row column is answered, not stored
 : within-groups ( dataset by xt -- column )
 	| dataset by xt |
+
 	null dataset n-rows array-of to cells
-	dataset by dataset-group-indices
-	( pair |
+	dataset by dataset-group-indices ( pair |
 		pair 1 @i to indices
 		dataset indices select-rows xt execute to group-values
 		group-values array? group-values matrix? group-values dimensioned-matrix? or or if
@@ -535,6 +551,7 @@
 		indices group-values ( row-index value | cells value row-index !i ) 2 nmap drop
 	) each
 	cells column-from-cells ;
+
 \ one grid axis normalized to an array of its values
 : grid-axis ( v -- arr ) dup matrix? if matrix>array then dup set? if set>array then ; internal
 
@@ -543,11 +560,12 @@
 \ rows come out sorted left-to-right (odometer order, as itertools.product gives)
 : expand-grid ( grid-frame -- dataset )
 	| grid-frame |
+
 	grid-frame keys to grid-keys
 	grid-keys size 0= if { } exit then
 
 	grid-keys ( key | grid-frame key @ grid-axis ) map to value-lists
-	value-lists ( size ) map to lengths
+	value-lists ' size map to lengths
 	lengths 1 ' * reduce to total
 
 	[ ] to columns
@@ -578,6 +596,7 @@
 \ miss (when keep) emits the primary row over the null template
 : join-pass ( primary secondary keys secondary-null keep -- rows )
 	| primary secondary keys secondary-null keep |
+
 	secondary keys key-tuples to secondary-tuples
 	secondary-tuples array>set size secondary n-rows = not if
 		"merge-by: the probed side's key is not unique (use the fact database for many-to-many)" throw
@@ -603,6 +622,7 @@
 \ column errors. Misses fill with null, so numeric columns re-infer as vectors
 : merge-by ( left right key join-type -- dataset )
 	| left right key join-type |
+
 	key merge-keys to key-syms
 
 	left keys array>set right keys array>set intersection key-syms array>set difference to shared
@@ -643,6 +663,7 @@
 \ side by side: same row count, disjoint columns
 : dataset-hstack ( left right -- dataset )
 	| left right |
+
 	left n-rows right n-rows = not if
 		left n-rows right n-rows "hstack: row counts differ ({1} vs {0})" format throw
 	then
@@ -662,6 +683,7 @@
 \ stacked rows: identical columns, each concatenated
 : dataset-vstack ( top bottom -- dataset )
 	| top bottom |
+
 	top keys array>set bottom keys array>set = not if
 		"vstack: the two datasets have different columns" throw
 	then
@@ -682,6 +704,7 @@
 \ follows column-from-cells
 : repeat-column! ( dataset value sym -- dataset )
 	| dataset value column-name |
+
 	dataset n-rows to rows
 	value array? value matrix? value dimensioned-matrix? or or not if [ value ] to value then
 	value column>array to cells
@@ -697,7 +720,8 @@
 \ returns the dataset; a non-numeric column errors
 : set-unit! ( dataset unit-xt sym -- dataset )
 	| dataset unit-xt column-name |
+
 	dataset column-name @ dup matrix? swap quantity? or not if
 		column-name "set-unit!: column :{0} is not numeric" format throw
 	then
-	dataset ( column | column magnitude unit-xt execute ) column-name update-at ;
+	dataset ( magnitude unit-xt execute ) column-name update-at ;

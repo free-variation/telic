@@ -2,6 +2,7 @@
 \ leaving exc 1, or an "uncaught exception" interpreter error when none encloses)
 : catch ( xt -- result 0 | exc 1 ) (catch-prompt) execute (catch-end) 0 ;
 
+\ run normal-xt; on a throw or an interpreter error, run error-xt with the exception
 : try-catch ( normal-xt error-xt -- ... )
 	>side \ stash error-xt on the side stack
 	catch

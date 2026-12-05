@@ -65,8 +65,10 @@ inline
 : iso>time ( string -- instant ) "%Y-%m-%dT%H:%M:%SZ" parse-time ;
 inline
 
+\ the number of days in the month, leap years included
 : days-in-month ( year month -- days )
 	| y m |
+
 	{ :year y :month m 1 + } date>epoch
 	{ :year y :month m } date>epoch
 	- 1 day / ;
@@ -88,13 +90,12 @@ inline
 		year month days-in-month to day-of-month
 		date@day day-of-month < if date@day to day-of-month then
 
-		{ 
-		  :year year 
-		  :month month 
+		{ :year year
+		  :month month
 		  :day day-of-month
-		  :hour date@hour 
+		  :hour date@hour
 		  :minute date@minute
-		  :second date@second 
+		  :second date@second
 		} date>epoch to instant
 	then
 	

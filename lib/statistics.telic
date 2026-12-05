@@ -202,14 +202,14 @@ drop
 	rows columns = not if rows columns "symmetric-eigen: expected a square matrix; got {1}x{0}" format throw then
 
 	symmetric copy to vectors
-	1 rows 0-matrix to values
+	1 rows 0-matrix to eigenvalues
 	101 86 85 rows \ LAPACK_ROW_MAJOR, jobz='V' (vectors too), uplo='U'
 	vectors matrix>pointer rows
-	values matrix>pointer
+	eigenvalues matrix>pointer
 	(dsyev) to info
 	info if info "symmetric-eigen: dsyev failed to converge (info={0})" format throw then
 
-	values vectors ;
+	eigenvalues vectors ;
 
 \ the inverse of a square matrix via LAPACKE dgetrf and dgetri: the LU factorization with partial pivoting, then the inverse from the factors; a singular matrix throws
 : inverse ( A -- inverse )
@@ -239,8 +239,8 @@ drop
 		recurrence k sqrt k 1- k !i,j drop
 	loop
 
-	recurrence symmetric-eigen to vectors to values
-	values transpose
+	recurrence symmetric-eigen to vectors to eigenvalues
+	eigenvalues transpose
 	vectors 0 @i transpose sq ;
 
 \ ---- optimization ----
@@ -289,9 +289,9 @@ drop
 			x i step-i shifted j step-j negate shifted objective execute to up-down
 			x i step-i negate shifted j step-j shifted objective execute to down-up
 			x i step-i negate shifted j step-j negate shifted objective execute to down-down
-			up-up up-down - down-up - down-down + 4 step-i * step-j * / to second
-			hessian second i j !i,j drop
-			hessian second j i !i,j drop
+			up-up up-down - down-up - down-down + 4 step-i * step-j * / to cross-difference
+			hessian cross-difference i j !i,j drop
+			hessian cross-difference j i !i,j drop
 		loop
 	loop
 
@@ -333,7 +333,7 @@ drop
 		descent 0 >= if
 			x num-elements identity-matrix to inverse-hessian
 			slope negate to direction
-			slope slope dot negate to descent
+			slope dup dot negate to descent
 		then
 
 		x direction value descent objective backtracking-step to found to trial-value to trial
@@ -348,9 +348,9 @@ drop
 			1 curvature / to rho
 			inverse-hessian y-change matmul to h-y
 			inverse-hessian
-				s-step h-y transpose matmul h-y s-step transpose matmul + rho * -
-				s-step s-step transpose matmul rho sq y-change h-y dot * rho + * +
-				to inverse-hessian
+			s-step h-y transpose matmul h-y s-step transpose matmul + rho * -
+			s-step dup transpose matmul rho sq y-change h-y dot * rho + * +
+			to inverse-hessian
 		then
 
 		value trial-value - abs tolerance value abs tolerance + * <= to settled
@@ -361,7 +361,12 @@ drop
 		settled if 1 to converged leave then
 	repeat
 
-	{ :estimate x :value value :gradient slope :iterations iterations :converged converged } ;
+	{ :estimate x
+	  :value value
+	  :gradient slope
+	  :iterations iterations
+	  :converged converged
+	} ;
 
 \ ordinary least squares via LAPACKE dgelsd, the minimum-norm answer when mat is rank-deficient; mat is m×n with m at least n
 : fit-linear ( mat y -- beta )
@@ -525,7 +530,7 @@ drop
 : column>indicators ( column -- m )
 	| column |
 
-	column column "column>indicators" column-levels 1 skip
+	column dup "column>indicators" column-levels 1 skip
 	( 2 pick swap eq ) map nip
 	null ' hstack reduce ;
 
@@ -543,8 +548,8 @@ drop
 : expand-indicators! ( design sym -- design )
 	| design column |
 
-	design column @ to values
-	design values column indicators!
+	design column @ to level-column
+	design level-column column indicators!
 	column delete-at ;
 
 \ an n×1 column of ones, n the rows of a matrix or dataset
@@ -700,17 +705,17 @@ drop
 	units n-folds cv-folds to folds
 	lambdas
 	( lambda |
-		folds
-		( fold |
+		folds ( fold |
 			fold 0 @i fold 1 @i xy lambda
-			cell curry curry curry curry )
-		map )
-	map flatten
+			cell curry curry curry curry
+		) map
+	) map flatten
 	' execute mapper execute
 	vector lambdas size n-folds reshape row-means to losses
 	{ :lambdas lambdas
 	  :deviances losses
-	  :best lambdas losses argmin @i } ; internal
+	  :best lambdas losses argmin @i
+	} ; internal
 
 \ ridge-logistic CV over a lambda grid: { :lambdas :deviances :best }; X excludes the intercept (added internally, unpenalized); units index rows — per-cluster index arrays give cluster CV
 : cv-logistic-ridge ( X y units lambdas n-folds -- fr ) ' map ' cv-ridge-cell cv-ridge-with ;
@@ -776,8 +781,8 @@ drop
 	{ :data [ described-matrix matrix>pointer pointer>address :0 ]
 	  :shape [ described-matrix dim ]
 	  :typestr "<f8"
-	  :version 3 }
-	frame>json ; internal
+	  :version 3
+	} frame>json ; internal
 
 \ run body ( dmatrix-cell -- … ) on the pointer cell holding an xgboost DMatrix built over X, NaN marking a missing value; nthread 0 asks for xgboost's default thread count, and xgboost 1.5 requires the key; the DMatrix and its cell are freed when the body returns or throws
 : with-dmatrix ( X body -- … )
@@ -808,8 +813,8 @@ drop
 		(
 			params keys ( :rounds = not ) filter
 			( key | booster key "{0}" format params key @ "{0}" format (xgb-set-param) xgb-check ) each
-			0 rounds 1 do round
-				booster round dmatrix (xgb-update) xgb-check
+			0 rounds 1 do round-index
+				booster round-index dmatrix (xgb-update) xgb-check
 			loop
 		) catch if booster (xgb-booster-free) drop throw then
 		booster
@@ -827,7 +832,12 @@ drop
 		pointer-cell to result-cell
 		(
 			booster dmatrix
-			{ :type 0 :iteration_begin 0 :iteration_end 0 :strict_shape :0 :training :0 } frame>json
+			{ :type 0
+			  :iteration_begin 0
+			  :iteration_end 0
+			  :strict_shape :0
+			  :training :0
+			} frame>json
 			shape-cell dim-cell result-cell (xgb-predict-raw) xgb-check
 			result-cell pointer-deref X n-rows floats>matrix
 		) ( shape-cell ffi-free dim-cell ffi-free result-cell ffi-free ) ensure
@@ -862,7 +872,10 @@ drop
 	pointer-cell to shape-cell
 	pointer-cell to scores-cell
 	(
-		booster { :importance_type type :feature_names feature-names } frame>json
+		booster
+		{ :importance_type type
+		  :feature_names feature-names
+		} frame>json
 		n-cell features-cell dim-cell shape-cell scores-cell (xgb-feature-score) xgb-check
 
 		n-cell pointer-long to n
@@ -1023,14 +1036,16 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 
 \ weighted least squares: rows scaled by sqrt w into fit-linear
 : fit-weighted-linear ( X y w -- beta )
-	sqrt to root-w to y to x
+	| x y w |
+
+	w sqrt to root-w
 	root-w x * root-w y * fit-linear ;
 
 \ coefficient j of each of the replications bootstrap coefficient vectors, as a replications×1 column
 : coefficient-column ( betas replications j -- column )
 	| betas replications j |
 
-	betas ( b | b j 0 @i,j ) map replications 1 matrix ; internal
+	betas ( j 0 @i,j ) map replications 1 matrix ; internal
 
 \ the bootstrap summary of coefficient j: the estimate from beta, and from the replicate column its standard deviation, bias and 95% percentile interval
 : coefficient-summary ( beta betas replications j -- frame )
@@ -1050,34 +1065,31 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 	| augmented fit beta replications |
 
 	augmented ( split-augmented fit execute ) replications bootstrap to betas
-	0 beta size 1- range
-	( j | beta betas replications j coefficient-summary )
-	map
+	0 beta size 1- range ( j | beta betas replications j coefficient-summary ) map
 
 	betas ' transpose map null ' vstack reduce to stacked
-	stacked stacked column-means - to centered
+	stacked dup column-means - to centered
 	centered transpose centered matmul replications 1- / ; internal
 
 \ one Wald summary per coefficient from the GLM covariance, and that covariance
 : wald-summaries ( X y w beta family -- frames covariance )
 	| x y w beta family |
 
-	x y w beta family glm-covariance to covariance
-	covariance diagonal sqrt matrix>array to standard-errors
+	x y w beta family glm-covariance to coefficient-covariance
+	coefficient-covariance diagonal sqrt matrix>array to standard-errors
 	0.975 qnorm to z-crit
-	0 beta size 1- range
-	( j |
+	0 beta size 1- range ( j |
 		beta j 0 @i,j to estimate
-		standard-errors j @i to se
-		estimate se / to z
+		standard-errors j @i to standard-error
+		estimate standard-error / to z
 		{ :estimate estimate
-		  :se se
+		  :se standard-error
 		  :z z
 		  :p z abs negate pnorm 2 *
-		  :ci-low estimate z-crit se * -
-		  :ci-high estimate z-crit se * +
-		} )
-	map covariance ; internal
+		  :ci-low estimate z-crit standard-error * -
+		  :ci-high estimate z-crit standard-error * +
+		}
+	) map coefficient-covariance ; internal
 
 \ a column named by a symbol, or the n x 1 matrix given
 : column-or-matrix ( dataset spec -- mat )
@@ -1104,10 +1116,10 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 	else
 		design responses weight-column beta family wald-summaries
 		:wald
-	then to inference to covariance to coefficients
+	then to inference to coefficient-covariance to coefficients
 
 	{ :coefficients coefficients
-	  :covariance covariance
+	  :covariance coefficient-covariance
 	  :estimates beta
 	  :predictors [ :intercept ] predictors concat
 	  :response response symbol? if response else null then
@@ -1165,8 +1177,7 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 	model :predictors @ to terms
 	model :coefficients @ to summaries
 	model :family @ :effect null @or to effect
-	0 terms size 1- range
-	( j |
+	0 terms size 1- range ( j |
 		summaries j @i { :term terms j @i } merge to row
 		effect null? not if
 			row
@@ -1175,8 +1186,8 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 			row :ci-high @ exp effect "{0}-high" format string>symbol !
 			merge to row
 		then
-		row )
-	map frames>dataset ;
+		row
+	) map frames>dataset ;
 
 \ print the fit statistics, then the coefficient table
 : regression-report ( model -- )
@@ -1199,7 +1210,7 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 	inference :wald = if [ :z :p ] else [ :bias ] then concat
 	[ :ci-low :ci-high ] concat
 	effect null? not if
-		effect effect "{0}-low" format string>symbol effect "{0}-high" format string>symbol 3 array concat
+		effect dup "{0}-low" format string>symbol effect "{0}-high" format string>symbol 3 array concat
 	then to ordered
 	model regression-coefficients dup n-rows ordered nhead ;
 
@@ -1303,7 +1314,7 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 : negative-binomial-variance ( mu theta -- variance )
 	| mu theta |
 
-	mu mu sq theta / + ; internal
+	mu dup sq theta / + ; internal
 
 \ the GLM family at a known dispersion; theta is curried in.
 : negative-binomial-log ( theta -- family )
@@ -1312,10 +1323,10 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 	{ :inverse-link ' exp
 	  :mean-derivative ' exp
 	  :variance theta ' negative-binomial-variance curry
-	  :deviance ( y mu |
-		y 1e-300 max2 mu / ln y * y theta + mu theta + / ln y theta + * - 2 * )
+	  :deviance ( y mu | y 1e-300 max2 mu / ln y * y theta + mu theta + / ln y theta + * - 2 * )
 	  :dispersion :fixed
-	  :effect :rate-ratio } ;
+	  :effect :rate-ratio
+	} ;
 
 \ fitted means under the log link
 : negative-binomial-mean ( X beta -- mu ) glm-eta exp ; internal
@@ -1333,7 +1344,7 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 
 	y theta + lgamma
 	theta lgamma -
-	theta theta ln * +
+	theta dup ln * +
 	y mu ln * +
 	theta y + mu theta + ln * -
 	sum ; internal
@@ -1350,9 +1361,8 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 	log-center log-bracket-factor - to log-low
 	log-center log-bracket-factor + to log-high
 
-	0 to narrowings
-	begin narrowings 60 < while
-		log-high log-high log-low - section-fraction * - to log-probe-low
+	0 60 1 do narrowing
+		log-high dup log-low - section-fraction * - to log-probe-low
 		log-low log-high log-low - section-fraction * + to log-probe-high
 		y mu log-probe-low exp negative-binomial-log-likelihood
 		y mu log-probe-high exp negative-binomial-log-likelihood
@@ -1361,8 +1371,7 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 		else
 			log-probe-high to log-high
 		then
-		++ narrowings
-	repeat
+	loop
 
 	log-low log-high + 2 / exp ;
 
@@ -1385,7 +1394,7 @@ binomial-logit copy :pearson :dispersion ! to quasibinomial-logit
 		theta previous-theta - abs theta / to change
 
 		change tolerance <
-		  rounds 1 > change previous-change < not and
+		rounds 1 > change previous-change < not and
 		or to converged \ settled, or no longer shrinking
 
 		change to previous-change

@@ -32,15 +32,19 @@
 \ a matrix, or a quantity whose magnitude is a matrix
 : matrix-valued? ( v -- f ) dup quantity? if magnitude then matrix? ; inline internal
 
+\ duplicate the top two items
 : 2dup ( a b -- a b a b ) over over ;
 inline
 
+\ reverse rotate: the top moves under the other two
 : -rot ( a b c -- c a b ) rot rot ;
 inline
 
+\ copy the top under the second
 : tuck ( a b -- b a b ) swap over ;
 inline
 
+\ discard the top two items
 : 2drop ( a b -- ) drop drop ;
 inline
 
@@ -65,9 +69,11 @@ inline
 \ (element-wise, scalar bounds broadcast); an array clamps each element
 : clamp ( x low high -- x' )
 	| operand lower-bound upper-bound |
+
 	operand array? if operand ( lower-bound upper-bound clamp ) map exit then
 	operand lower-bound max2 upper-bound min2 ;
 
+\ peek under a one-character name, for probes spliced into a pipeline
 : , ( a -- a ) peek ; inline
 
 \ element 0: an array's first element, a matrix's
@@ -85,12 +91,13 @@ inline
 \ errors, an existing new is overwritten
 : rename-key! ( fr old new -- fr )
 	| target-frame old-key new-key |
-	target-frame target-frame old-key @ new-key ! old-key delete-at ;
+	target-frame dup old-key @ new-key ! old-key delete-at ;
 
 \ xt ( key value -- key' value' ) over each entry in key order,
 \ the answered pairs collected into a new frame; the source frame is unchanged
 : map-frame ( fr xt -- fr )
 	| source body |
+
 	source keys to source-keys
 	source values to source-values
 	[ ] to mapped-keys
@@ -119,6 +126,7 @@ inline
 \ second the value); null when the key is absent
 : assoc ( entries key -- value )
 	| entries key |
+
 	entries ( first key = ) find-first
 	dup null? not if second then ;
 
@@ -141,8 +149,10 @@ inline
 
 \ one { :name :value :type } frame per global, oldest first
 : variables ( -- arr )
-	(globals)
-	( binding |
-	   binding 1 @i to value
-	   { :name binding 0 @i :value value :type value type-of } 
+	(globals) ( binding |
+		binding 1 @i to value
+		{ :name binding 0 @i
+		  :value value
+		  :type value type-of
+		}
 	) map ;

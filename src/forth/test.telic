@@ -9,6 +9,7 @@ variable tests-failed internal
 \ clears the test counters
 : new-tests ( -- )
 	^tests-passed ^tests-failed |
+
 	0 to tests-passed
 	0 to tests-failed ;
 
@@ -27,6 +28,7 @@ variable tests-failed internal
 \ vector operands, when the largest element-wise absolute difference is within tolerance
 : expect-near ( actual expected tolerance -- )
 	| actual expected tolerance |
+
 	actual expected - abs dup matrix? if max then tolerance <= not if
 		actual render expected render tolerance render
 		"expected {1} +/- {0}, got {2}" format throw
@@ -55,6 +57,7 @@ variable tests-failed internal
 \ run xt under catch; print ok/FAIL, count it, restore the stack, continue past a failure
 : test ( name xt -- )
 	| name xt ^tests-passed ^tests-failed |
+
 	depth to baseline
 
 	xt catch if

@@ -10,6 +10,7 @@
 \ null when the path does not exist
 : file-info ( path -- fr|null )
 	| path |
+
 	path (file-info) to info
 	info null? if info exit then
 
@@ -19,6 +20,7 @@
 \ copy a file's bytes; errors unless from is a regular file
 : copy-file ( from to -- )
 	| source target |
+
 	source file-info to info
 	info null? if source "cannot copy {0}: no such file" format throw then
 	info@kind :file = 0= if source "cannot copy {0}: not a file" format throw then
@@ -54,6 +56,7 @@
 \ absolute path of name on $PATH, or null if not found
 : find-executable ( name -- path|null )
 	| name |
+
 	name "/" has? if null exit then
 	"PATH" env dup null? if 
 		drop null exit 
@@ -76,6 +79,7 @@
 \ one line, <iso time> <level> <message>, to the log file or stderr
 : log ( str level -- )
 	| message level |
+
 	wall-now time>iso level message "{2} {1} {0}{nl}" format
 	log-destination dup null? if drop stderr write exit then
 	append-file ;
